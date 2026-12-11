@@ -1,0 +1,194 @@
+import Foundation
+import Security
+
+final class StoreCore: @unchecked Sendable {
+    static let shared = StoreCore()
+
+    private let queue = DispatchQueue(label: "pancakerestore.core", qos: .userInitiated, attributes: .concurrent)
+    private var started = false
+    private let lock = NSLock()
+
+    static var stateDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "ipatool", directoryHint: .isDirectory)
+    }
+
+    func start() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !started else { return }
+
+        try FileManager.default.createDirectory(at: Self.stateDirectory, withIntermediateDirectories: true)
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true
+        var directory = Self.stateDirectory
+        try? directory.setResourceValues(excluded)
+
+        let config: [String: String] = [
+            "stateDirectory": Self.stateDirectory.path(percentEncoded: false),
+            "keychainKey": try KeychainKey.hex(),
+            "homeDirectory": NSHomeDirectory(),
+            "temporaryDirectory": NSTemporaryDirectory(),
+        ]
+        let json = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        let reply = json.withCString { take(PRInit($0)) }
+        _ = try decode(reply, as: Empty.self)
+        started = true
+    }
+
+    func call<Result: Decodable>(
+        _ method: String,
+        _ arguments: any Encodable = Empty(),
+        as type: Result.Type = Result.self,
+        operation: Operation? = nil
+    ) async throws -> Result {
+        try start()
+        let operation = operation ?? Operation()
+        let body = String(decoding: try JSONEncoder().encode(arguments), as: UTF8.self)
+
+        let reply: Data = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    let raw = method.withCString { methodPointer in
+                        body.withCString { bodyPointer in
+                            take(PRCall(operation.id, methodPointer, bodyPointer))
+                        }
+                    }
+                    continuation.resume(returning: raw)
+                }
+            }
+        } onCancel: {
+            operation.cancel()
+        }
+        return try decode(reply, as: Result.self)
+    }
+
+    final class Operation: @unchecked Sendable {
+        let id = PRNewOperation()
+
+        func cancel() { PRCancel(id) }
+
+        var progress: CoreProgress {
+            let data = take(PRProgress(id))
+            return (try? JSONDecoder().decode(CoreProgress.self, from: data)) ?? CoreProgress(phase: "idle", done: 0, total: 0)
+        }
+    }
+}
+
+struct Empty: Codable {}
+
+struct CoreProgress: Decodable, Equatable {
+    var phase: String
+    var done: Int64
+    var total: Int64
+
+    var fraction: Double? {
+        total > 1 ? min(1, Double(done) / Double(total)) : nil
+    }
+
+    var percentText: String? {
+        fraction.map { "\(Int(($0 * 100).rounded(.down)))%" }
+    }
+
+    var isApproximate: Bool { phase == "downloadingComponents" }
+
+    var label: String {
+        switch phase {
+        case "downloadingComponents": "Downloading Apple components…"
+        case "signingIn": "Setting up and signing in…"
+        case "preparing": "Preparing…"
+        case "listingVersions": "Fetching versions…"
+        case "acquiringLicense": "Getting a licence for this free app…"
+        case "downloading": "Downloading…"
+        case "finishing": "Writing licence into the IPA…"
+        default: "Working…"
+        }
+    }
+}
+
+struct CoreError: LocalizedError, Decodable {
+    var kind: String
+    var message: String
+
+    var errorDescription: String? {
+        switch kind {
+        case "notSignedIn": "You're not signed in."
+        case "licenseRequired": "This Apple ID has never downloaded this app. Turn on \"Get licence for free apps\" or get it once from the App Store."
+        case "subscriptionRequired": "This app needs a subscription on this Apple ID."
+        case "cancelled": "Cancelled."
+        default: message
+        }
+    }
+}
+
+private struct Reply<Result: Decodable>: Decodable {
+    var ok: Bool
+    var result: Result?
+    var error: CoreError?
+}
+
+enum CoreLogs {
+    struct Entry: Decodable {
+        var seq: Int64
+        var time: String
+        var level: String
+        var message: String
+    }
+
+    static func since(_ sequence: Int64) -> [Entry] {
+        let data = take(PRLogs(sequence))
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }
+}
+
+private func take(_ pointer: UnsafeMutablePointer<CChar>?) -> Data {
+    guard let pointer else { return Data() }
+    defer { PRFree(pointer) }
+    return Data(bytes: pointer, count: strlen(pointer))
+}
+
+private func decode<Result: Decodable>(_ data: Data, as type: Result.Type) throws -> Result {
+    let reply = try JSONDecoder().decode(Reply<Result>.self, from: data)
+    guard reply.ok else {
+        throw reply.error ?? CoreError(kind: "internal", message: "The core returned an error without details.")
+    }
+    if let result = reply.result { return result }
+    if let empty = Empty() as? Result { return empty }
+    throw CoreError(kind: "internal", message: "The core returned no result.")
+}
+
+enum KeychainKey {
+    private static let service = "PancakeRestore.CoreKey"
+
+    static func hex() throws -> String {
+        if let existing = read() { return existing }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            throw CoreError(kind: "internal", message: "Could not create a random key.")
+        }
+        let value = bytes.map { String(format: "%02x", $0) }.joined()
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: Data(value.utf8),
+        ]
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem else {
+            throw CoreError(kind: "internal", message: "Could not save the credential key (\(status)).")
+        }
+        return read() ?? value
+    }
+
+    private static func read() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+}

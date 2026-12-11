@@ -1,0 +1,80 @@
+<div align="center">
+  <br>
+  <img src="PancakeRestore/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="App Icon" width="175">
+  <br>
+  <h1>PancakeRestore</h1>
+  <p>Jailed iOS app downgrader built on <a href="https://github.com/majd/ipatool">ipatool</a>, in the spirit of <a href="https://github.com/jailbreakdotparty/PancakeStore">PancakeStore</a>.</p>
+  <p>Supports iOS 17.0 and later. No jailbreak, JIT or computer needed once installed.</p>
+  <p><a href="https://github.com/alishat0/PancakeRestore/releases">Releases</a> • <a href="https://github.com/alishat0/PancakeRestore/issues">Issues</a></p>
+</div>
+
+## How it works
+In August 2026 Apple started requiring App Store sign-ins to be signed by its own FairPlay code, and in November it added device checks on top of that.
+
+ipatool got around it by downloading Apple's signing code from a macOS restore image and running it in an emulator. PancakeRestore does the same thing on your iPhone. The emulator (Unicorn) runs in interpreter mode, so there's no JIT or jailbreak involved.
+
+Once you're signed in, it lists an app's old versions, downloads the one you pick straight from Apple and writes the licence into the IPA. Then it serves the IPA from inside the app and opens an `itms-services` link, so iOS installs it like any other App Store download.
+
+>[!WARNING]
+> **Logging in may break at random due to Apple's constant server-side changes.** If login fails, make sure that you're on the latest version of PancakeRestore. If sign-in fails with **HTTP 503**, Apple is limiting sign-in from your network: wait a while, or switch between Wi-Fi and mobile data, and try again.
+
+>[!NOTE]
+> PancakeRestore is an independent project. It is not affiliated with PancakeStore or jailbreak.party and contains none of PancakeStore's code.
+
+## Before you continue...
+- Sign-in depends on Apple's servers and can stop working whenever Apple changes them.
+- There is no guarantee that app data will be kept when downgrading. Use this tool at your own risk.
+- Using a secondary Apple ID is recommended.
+
+## Installation
+Please make sure that the following requirements are met:
+- Your device is running iOS 17.0 or later.
+- You have an Apple ID with 2FA enabled.
+- You have a sideloading method of your choice. (LiveContainer works!)
+
+Download `PancakeRestore.ipa` from [Releases](https://github.com/alishat0/PancakeRestore/releases) and install it with your sideloading method.
+
+### Building from source
+You need a Mac with Xcode 26 or later, [Go](https://go.dev/dl/) and CMake (`brew install go cmake`).
+
+```bash
+git clone https://github.com/alishat0/PancakeRestore.git
+cd PancakeRestore
+Scripts/make-ipa.sh
+```
+
+This writes an unsigned `PancakeRestore.ipa`. The first build fetches ipatool and Unicorn at pinned commits and takes about 5–10 minutes. You can also open `PancakeRestore.xcodeproj` and run it in the Simulator.
+
+## Usage
+The target app must meet the following requirements:
+- The app has been downloaded from the App Store with the same Apple ID you're using to log in. For free apps, turn on **Get licence for free apps** in Settings instead.
+- The app isn't installed on your device (offloading works).
+- The app actually has valid versions to downgrade to (some don't, so keep this in mind).
+
+Then:
+1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes.
+2. Paste an App Store link, app ID or bundle ID, pick a version and download it.
+3. Tap **Install** and accept the iOS prompt.
+
+> Some apps refuse to run old versions and ask you to update when opened. There is nothing PancakeRestore can do about this.
+
+## Troubleshooting
+- **"anisette provisioning returned HTTP 503":** Apple is limiting sign-in attempts from your network. Wait a while, or switch between Wi-Fi and mobile data, and try again.
+- **Install doesn't start:** The install link needs an online manifest service (default `api.palera.in`). If it's down, change it in Settings.
+- **App crashes on launch:** Only install downgraded apps with the **Install** button. Re-signing App Store IPAs with SideStore, AltStore or LiveContainer breaks them.
+- **Anything else:** Open the **Console** tab, copy the log and include it in your issue. It never contains passwords, tokens or 2FA codes.
+
+## Credits
+- [alishat0](https://github.com/alishat0): Created PancakeRestore.
+- [majd](https://github.com/majd): [ipatool](https://github.com/majd/ipatool), which does all of the App Store work: sign-in, device proofs, version lists and downloads. MIT.
+- [Lakr233](https://github.com/Lakr233) and [maxduke](https://github.com/maxduke): [Asspp](https://github.com/Lakr233/Asspp) and its fork, which first ran ipatool's signing code on iOS with Unicorn's interpreter. PancakeRestore's static Unicorn binding and Unicorn source preparation follow its approach. MIT.
+- [1rhino2](https://github.com/1rhino2): [unicorn-tci](https://github.com/1rhino2/unicorn-tci), the interpreter build of the [Unicorn Engine](https://github.com/unicorn-engine/unicorn) CPU emulator. GPL-2.0.
+- [jailbreak.party](https://github.com/jailbreakdotparty) and [Mineek](https://github.com/mineek): [PancakeStore](https://github.com/jailbreakdotparty/PancakeStore) and [MuffinStore Jailed](https://github.com/mineek/MuffinStoreJailed-Public), which inspired this project and showed the install method (local server and `itms-services`). No code from them is included.
+- [palera.in](https://palera.in): the manifest service used for installs.
+- [bilin.eu.org](https://apis.bilin.eu.org): the optional quick version history.
+
+The licences of ipatool, Asspp and Unicorn are in [`Licenses/`](Licenses). No Apple code is included in this repository or the app; it is downloaded from Apple on first sign-in.
+
+## Support
+If PancakeRestore helped you, please ⭐ star the repo. It helps other people find it.
+
