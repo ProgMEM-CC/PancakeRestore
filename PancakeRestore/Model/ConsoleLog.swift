@@ -1,9 +1,7 @@
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class ConsoleLog {
+final class ConsoleLog: ObservableObject {
     static let shared = ConsoleLog()
 
     struct Entry: Identifiable, Equatable {
@@ -15,10 +13,10 @@ final class ConsoleLog {
         let message: String
     }
 
-    private(set) var entries: [Entry] = []
+    @Published private(set) var entries: [Entry] = []
 
-    @ObservationIgnored private var coreSequence: Int64 = 0
-    @ObservationIgnored private var poller: Task<Void, Never>?
+    private var coreSequence: Int64 = 0
+    private var poller: Task<Void, Never>?
     private let capacity = 3000
 
     func start() {

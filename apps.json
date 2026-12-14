@@ -1,0 +1,41 @@
+{
+  "name": "PancakeRestore",
+  "identifier": "com.alishat.PancakeRestore.source",
+  "subtitle": "Jailed iOS app downgrader",
+  "description": "Download and install older App Store versions of your apps. No jailbreak, JIT or computer needed.",
+  "iconURL": "https://raw.githubusercontent.com/alishat0/PancakeRestore/main/PancakeRestore/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/alishat0/PancakeRestore",
+  "tintColor": "#FD8720",
+  "featuredApps": [
+    "com.alishat.PancakeRestore"
+  ],
+  "apps": [
+    {
+      "name": "PancakeRestore",
+      "bundleIdentifier": "com.alishat.PancakeRestore",
+      "developerName": "alishat",
+      "subtitle": "Downgrade App Store apps without a jailbreak.",
+      "localizedDescription": "PancakeRestore signs in to the App Store, lists an app's old versions, downloads the one you pick straight from Apple and installs it.\n\nThe first sign-in downloads about 242 MB of Apple components. Two-factor authentication works but isn't required. Using a secondary Apple ID is recommended.\n\nAfter installing a downgraded app, turn off Settings › App Store › App Updates, or iOS may update it back.",
+      "iconURL": "https://raw.githubusercontent.com/alishat0/PancakeRestore/main/PancakeRestore/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#FD8720",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "0.2",
+          "buildVersion": "2",
+          "date": "2026-12-14",
+          "localizedDescription": "- Search for apps by name, or paste an App Store link, app ID or bundle ID.\n- Choose the store region to search in.\n- Favourites and recently opened apps on the Downgrade screen.\n- Choose how to load versions each time: the version server (fast), Apple, or enter a version ID manually.\n- Get licence for free apps is now on the Downgrade screen.\n- Downloads show the app name, version and build, and can all be deleted at once.\n- Remember password option: turn it off and your password is never stored.\n- Clearer messages for a wrong 2FA code, a wrong password, an ended session and Apple's HTTP 503.\n- Reminder to turn off automatic App Updates after installing.\n- iPad layout.\n- iOS 16.4 support.\n- Updated to the latest ipatool: faster sign-in, faster version lists and more reliable downloads of Apple's components.",
+          "downloadURL": "https://github.com/alishat0/PancakeRestore/releases/download/v0.2/PancakeRestore.ipa",
+          "size": 19999407,
+          "minOSVersion": "16.4"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

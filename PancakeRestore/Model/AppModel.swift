@@ -1,45 +1,58 @@
 import Foundation
-import Observation
 import UIKit
 
 @MainActor
-@Observable
-final class AppModel {
-    var account: Account?
-    var checkedAccount = false
-    var signingIn = false
-    var needsCode = false
-    var loginError: String?
-    var signInProgress = CoreProgress(phase: "idle", done: 0, total: 0)
-    var signInSpeed: Double = 0
+final class AppModel: ObservableObject {
+    @Published var account: Account?
+    @Published var checkedAccount = false
+    @Published var signingIn = false
+    @Published var needsCode = false
+    @Published var loginError: String?
+    @Published var signInProgress = CoreProgress(phase: "idle", done: 0, total: 0)
+    @Published var signInSpeed: Double = 0
 
-    var query = ""
-    var app: StoreApp?
-    var versionIDs: [String] = []
-    var latestVersionID = ""
-    var details: [String: VersionDetails] = [:]
-    var loadingVersions = false
-    var searchError: String?
+    @Published var query = ""
+    @Published var searchResults: [AppSummary] = []
+    @Published var searching = false
+    @Published var selected: AppSummary?
+    @Published var pendingApp: AppSummary?
+    @Published var manualApp: AppSummary?
+    @Published var favourites = AppLibrary.loadFavourites()
+    @Published var recents = AppLibrary.loadRecents()
+    @Published var region = UserDefaults.standard.string(forKey: "storeRegion") ?? StoreRegion.deviceDefault {
+        didSet { UserDefaults.standard.set(region, forKey: "storeRegion") }
+    }
+    @Published var app: StoreApp?
+    @Published var versionIDs: [String] = []
+    @Published var latestVersionID = ""
+    @Published var details: [String: VersionDetails] = [:]
+    @Published var loadingVersions = false
+    @Published var searchError: String?
 
-    var downloading: String?
-    var progress = CoreProgress(phase: "idle", done: 0, total: 0)
-    var bytesPerSecond: Double = 0
-    var downloadError: String?
-    var lastDownload: DownloadedPackage?
-    var acquireLicense = UserDefaults.standard.bool(forKey: "acquireLicense") {
+    @Published var downloading: String?
+    @Published var progress = CoreProgress(phase: "idle", done: 0, total: 0)
+    @Published var bytesPerSecond: Double = 0
+    @Published var downloadError: String?
+    @Published var lastDownload: DownloadedPackage?
+    @Published var rememberPassword = UserDefaults.standard.object(forKey: "rememberPassword") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(rememberPassword, forKey: "rememberPassword")
+            if !rememberPassword {
+                Task { [core] in _ = try? await core.call("forgetPassword", as: Empty.self) }
+            }
+        }
+    }
+    @Published var acquireLicense = UserDefaults.standard.bool(forKey: "acquireLicense") {
         didSet { UserDefaults.standard.set(acquireLicense, forKey: "acquireLicense") }
     }
 
     private let core = StoreCore.shared
-    @ObservationIgnored private var detailsWorker: Task<Void, Never>?
-    @ObservationIgnored private var detailsToken = UUID()
-    @ObservationIgnored private var visibleRows: Set<String> = []
-    @ObservationIgnored private var failedDetails: Set<String> = []
+    private var detailsWorker: Task<Void, Never>?
+    private var detailsToken = UUID()
+    private var visibleRows: Set<String> = []
+    private var failedDetails: Set<String> = []
     private let versionCache = VersionCache()
-    var quickHistory = UserDefaults.standard.bool(forKey: "quickHistory") {
-        didSet { UserDefaults.standard.set(quickHistory, forKey: "quickHistory") }
-    }
-    @ObservationIgnored private var downloadOperation: StoreCore.Operation?
+    private var downloadOperation: StoreCore.Operation?
 
     static var downloadsDirectory: URL {
         URL.documentsDirectory.appending(path: "IPAs", directoryHint: .isDirectory)
@@ -71,9 +84,12 @@ final class AppModel {
         }
         do {
             account = try await core.call(
-                "login", LoginRequest(email: email, password: password, code: code),
+                "login", LoginRequest(email: email, password: password, code: code, rememberPassword: rememberPassword),
                 as: Account.self, operation: operation)
             needsCode = false
+        } catch let error as CoreError where error.kind == "invalidAuthCode" {
+            needsCode = true
+            loginError = "That code didn't work or has expired. Check it, or sign in again to get a new one."
         } catch let error as CoreError where error.kind == "authCodeRequired" {
             needsCode = true
             loginError = code.isEmpty
@@ -87,17 +103,48 @@ final class AppModel {
     func signOut() async {
         _ = try? await core.call("logout", as: Empty.self)
         account = nil
-        app = nil
-        versionIDs = []
-        details = [:]
+        closeApp()
     }
 
-    func search() async {
-        guard let appQuery = AppQuery(query, platform: platform) else {
-            searchError = "Paste an App Store link, an app ID, or a bundle ID such as com.example.app."
+    func submitQuery() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        searchError = nil
+
+        if let direct = AppQuery(text, platform: platform) {
+            searching = true
+            defer { searching = false }
+            let found = await AppDirectory.lookup(appID: direct.appId, bundleID: direct.bundleId, region: region)
+            choose(found ?? AppSummary(id: direct.appId, bundleId: direct.bundleId, name: "", developer: "", artworkURL: nil, price: ""))
+            return
+        }
+
+        searching = true
+        defer { searching = false }
+        do {
+            searchResults = try await AppDirectory.search(text, region: region, platform: platform)
+            if searchResults.isEmpty {
+                searchError = "No apps found for \"\(text)\" in the \(StoreRegion.name(for: region)) App Store."
+            }
+        } catch {
+            searchError = error.localizedDescription
+        }
+    }
+
+    func choose(_ summary: AppSummary) {
+        pendingApp = summary
+    }
+
+    func open(_ summary: AppSummary, source: VersionSource) async {
+        pendingApp = nil
+        if source == .manual {
+            try? await Task.sleep(for: .milliseconds(400))
+            manualApp = summary
             return
         }
         stopDetails()
+        selected = summary
+        recents = AppLibrary.addingRecent(summary, to: recents)
         loadingVersions = true
         searchError = nil
         app = nil
@@ -107,18 +154,74 @@ final class AppModel {
         defer { loadingVersions = false }
 
         do {
-            let list = try await core.call("listVersions", appQuery, as: VersionList.self)
+            let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+            let list = try await core.call("listVersions", request, as: VersionList.self)
             app = list.app
             latestVersionID = list.latest
             versionIDs = list.versions.reversed()
             details = versionCache.load(appID: list.app.id)
             let cached = versionIDs.filter { details[$0] != nil }.count
-            ConsoleLog.shared.add("\(list.app.name.isEmpty ? list.app.bundleId : list.app.name): \(versionIDs.count) versions, \(cached) already known on this device")
-            if quickHistory { await loadQuickHistory(appID: list.app.id) }
+            ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device")
+            if source == .server { await loadQuickHistory(appID: list.app.id) }
             pumpDetails()
         } catch {
             searchError = error.localizedDescription
         }
+    }
+
+    func downloadManually(_ summary: AppSummary, versionID: String) async {
+        manualApp = nil
+        let id = versionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, id.allSatisfy(\.isNumber) else {
+            searchError = "A version ID is a number, like 863208447."
+            return
+        }
+        stopDetails()
+        selected = summary
+        recents = AppLibrary.addingRecent(summary, to: recents)
+        if app?.id != summary.id {
+            app = StoreApp(id: summary.id, bundleId: summary.bundleId, name: summary.name, version: "", price: 0)
+            versionIDs = []
+            details = [:]
+        }
+        ConsoleLog.shared.add("\(summary.title): downloading version ID \(id) entered by hand")
+        await download(versionID: id)
+    }
+
+    func closeApp() {
+        stopDetails()
+        selected = nil
+        app = nil
+        versionIDs = []
+        details = [:]
+        failedDetails = []
+        latestVersionID = ""
+        lastDownload = nil
+        downloadError = nil
+    }
+
+    func clearSearch() {
+        query = ""
+        searchResults = []
+        searchError = nil
+    }
+
+    func isFavourite(_ summary: AppSummary) -> Bool {
+        favourites.contains { $0.id == summary.id }
+    }
+
+    func toggleFavourite(_ summary: AppSummary) {
+        if isFavourite(summary) {
+            favourites.removeAll { $0.id == summary.id }
+        } else {
+            favourites.insert(summary, at: 0)
+        }
+        AppLibrary.saveFavourites(favourites)
+    }
+
+    func clearRecents() {
+        recents = []
+        AppLibrary.clearRecents()
     }
 
     func rowAppeared(_ id: String) {
@@ -170,9 +273,9 @@ final class AppModel {
                 added += 1
             }
             versionCache.store(details, appID: appID)
-            ConsoleLog.shared.add("Quick version history: filled in \(added) versions")
+            ConsoleLog.shared.add("Version server: filled in \(added) versions")
         } catch {
-            ConsoleLog.shared.add(.warn, "Quick version history unavailable: \(error.localizedDescription)")
+            ConsoleLog.shared.add(.warn, "Version server unavailable, loading from Apple instead: \(error.localizedDescription)")
         }
     }
 
@@ -220,6 +323,9 @@ final class AppModel {
 
         do {
             lastDownload = try await core.call("download", request, as: DownloadedPackage.self, operation: operation)
+        } catch let error as CoreError where error.kind == "passwordTokenExpired" {
+            downloadError = "Apple ended your session. Sign in again to keep downloading."
+            account = nil
         } catch {
             downloadError = error.localizedDescription
         }

@@ -34,6 +34,7 @@ struct DownloadedPackage: Decodable {
     var path: String
     var bundleId: String
     var displayVersion: String
+    var build: String?
     var name: String
 }
 
@@ -41,6 +42,12 @@ struct AppQuery: Encodable, Equatable {
     var appId: Int64 = 0
     var bundleId: String = ""
     var platform: String
+
+    init(appId: Int64, bundleId: String, platform: String) {
+        self.appId = appId
+        self.bundleId = bundleId
+        self.platform = platform
+    }
 
     init?(_ text: String, platform: String) {
         self.platform = platform
@@ -81,6 +88,7 @@ struct LoginRequest: Encodable {
     var email: String
     var password: String
     var code: String
+    var rememberPassword: Bool
 }
 
 struct VersionCache: Sendable {

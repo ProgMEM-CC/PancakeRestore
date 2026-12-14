@@ -19,4 +19,16 @@ func (e *Engine) registerStatic(lookup func(string) uintptr) {
 	purego.RegisterFunc(&e.api.emuStop, lookup("uc_emu_stop"))
 	purego.RegisterFunc(&e.api.hookAdd, lookup("uc_hook_add"))
 	purego.RegisterFunc(&e.api.hookDel, lookup("uc_hook_del"))
+
+	if is64Bit {
+		e.api.fnQuery = lookup("uc_query")
+		e.api.fnMemMap = lookup("uc_mem_map")
+		e.api.fnMemUnmap = lookup("uc_mem_unmap")
+		e.api.fnMemRead = lookup("uc_mem_read")
+		e.api.fnMemWrite = lookup("uc_mem_write")
+		e.api.fnRegRead = lookup("uc_reg_read")
+		e.api.fnRegWrite = lookup("uc_reg_write")
+		e.api.fnEmuStart = lookup("uc_emu_start")
+		e.api.fnEmuStop = lookup("uc_emu_stop")
+	}
 }

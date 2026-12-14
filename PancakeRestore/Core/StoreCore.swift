@@ -112,10 +112,14 @@ struct CoreError: LocalizedError, Decodable {
     var errorDescription: String? {
         switch kind {
         case "notSignedIn": "You're not signed in."
+        case "invalidCredentials": "Apple didn't accept that Apple ID or password."
+        case "passwordTokenExpired": "Apple ended your session. Sign in again."
         case "licenseRequired": "This Apple ID has never downloaded this app. Turn on \"Get licence for free apps\" or get it once from the App Store."
         case "subscriptionRequired": "This app needs a subscription on this Apple ID."
         case "cancelled": "Cancelled."
-        default: message
+        default: message.contains("returned HTTP 503")
+            ? "Apple is limiting sign-in from this network right now. Wait a few minutes, or switch between Wi-Fi and mobile data, then try again."
+            : message
         }
     }
 }

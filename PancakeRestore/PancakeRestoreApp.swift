@@ -2,12 +2,12 @@ import SwiftUI
 
 @main
 struct PancakeRestoreApp: App {
-    @State private var model = AppModel()
+    @StateObject private var model = AppModel()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(model)
+                .environmentObject(model)
                 .task {
                     ConsoleLog.shared.start()
                     await model.refreshAccount()
@@ -17,7 +17,7 @@ struct PancakeRestoreApp: App {
 }
 
 struct RootView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
         TabView {

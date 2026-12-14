@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 struct ConsoleView: View {
-    private var log: ConsoleLog { ConsoleLog.shared }
+    @ObservedObject private var log = ConsoleLog.shared
     @State private var followTail = true
     @State private var copied = false
 
@@ -12,19 +12,21 @@ struct ConsoleView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         if log.entries.isEmpty {
-                            Text("Nothing yet.")
+                            Text("Nothing yet. Sign in or download something and each step appears here.")
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 40)
                         }
                         ForEach(log.entries) { entry in
                             line(entry).id(entry.id)
                         }
+                        MadeByFooter()
+                            .padding(.top, 16)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: log.entries.last?.id) { _, last in
+                .onChange(of: log.entries.last?.id) { last in
                     guard followTail, let last else { return }
                     withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(last, anchor: .bottom) }
                 }
@@ -34,13 +36,13 @@ struct ConsoleView: View {
             }
             .navigationTitle("Console")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Toggle(isOn: $followTail) {
                         Label("Follow", systemImage: "arrow.down.to.line")
                     }
                     .toggleStyle(.button)
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         UIPasteboard.general.string = log.text
                         copied = true

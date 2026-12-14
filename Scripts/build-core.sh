@@ -9,10 +9,10 @@ WORK="$ROOT/.build"
 OUT="$WORK/core/$PLATFORM"
 
 IPATOOL_REPO="https://github.com/majd/ipatool.git"
-IPATOOL_COMMIT="3b02b4c55576562f2a55284cda9db9a4411d3067"
+IPATOOL_COMMIT="c06da8805a2093484781bdcf39d9995a6362b530"
 TCI_REPO="https://github.com/1rhino2/unicorn-tci.git"
 TCI_COMMIT="e3f075a62742913bb734a55a474aec65c9e5745e"
-DEPLOYMENT_TARGET="17.0"
+DEPLOYMENT_TARGET="16.4"
 
 fail() { echo "error: $*" >&2; exit 1; }
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -121,6 +122,8 @@ func dispatch(op int64, method string, raw []byte) (any, error) {
 	switch {
 	case err != nil && method == "accountInfo" && errors.Is(err, errNotSignedIn):
 
+	case err != nil && errors.Is(err, appstore.ErrInvalidAuthCode):
+		logWarn("%s: Apple rejected the 2FA code (%s)", method, elapsed)
 	case err != nil && errors.Is(err, appstore.ErrAuthCodeRequired):
 		logInfo("%s: Apple asked for a 2FA code (%s)", method, elapsed)
 	case err != nil:
@@ -154,7 +157,7 @@ func run(op int64, method string, raw []byte) (any, error) {
 			return nil, err
 		}
 
-		return downloadResult{Path: args.Path, BundleID: info.BundleID, DisplayVersion: info.Version, Name: info.Name}, nil
+		return downloadResult{Path: args.Path, BundleID: info.BundleID, DisplayVersion: info.Version, Build: info.Build, Name: info.Name}, nil
 	}
 
 	callMu.Lock()
@@ -181,6 +184,8 @@ func run(op int64, method string, raw []byte) (any, error) {
 		}
 
 		return c.login(op, args)
+	case "forgetPassword":
+		return nil, c.forgetPassword()
 	case "lookup":
 		var args appArgs
 		if err := json.Unmarshal(raw, &args); err != nil {
@@ -233,9 +238,10 @@ func (c *core) accountInfo() (any, error) {
 }
 
 type loginArgs struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Code     string `json:"code"`
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	Code             string `json:"code"`
+	RememberPassword *bool  `json:"rememberPassword"`
 }
 
 func (c *core) login(op int64, args loginArgs) (any, error) {
@@ -251,6 +257,12 @@ func (c *core) login(op int64, args loginArgs) (any, error) {
 	}
 
 	logInfo("Signed in as %s (storefront %s)", maskEmail(out.Account.Email), out.Account.StoreFront)
+
+	if args.RememberPassword != nil && !*args.RememberPassword {
+		if err := c.forgetPassword(); err != nil {
+			logWarn("Could not remove the saved password: %v", err)
+		}
+	}
 
 	return accountResult{Email: out.Account.Email, Name: out.Account.Name, StoreFront: out.Account.StoreFront}, nil
 }
@@ -329,6 +341,41 @@ func watchSignIn(op int64) signInWatch {
 	return signInWatch{
 		stop: func() { once.Do(func() { close(done) }) },
 	}
+}
+
+func (c *core) forgetPassword() error {
+	data, err := c.keychain.Get("account")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	account := map[string]any{}
+	if err := json.Unmarshal(data, &account); err != nil {
+		return err
+	}
+
+	if _, ok := account["password"]; !ok {
+		return nil
+	}
+
+	delete(account, "password")
+
+	updated, err := json.Marshal(account)
+	if err != nil {
+		return err
+	}
+
+	if err := c.keychain.Set("account", updated); err != nil {
+		return err
+	}
+
+	logInfo("Removed the saved Apple ID password from this device")
+
+	return nil
 }
 
 func describeApp(args appArgs) string {
@@ -499,6 +546,7 @@ type downloadResult struct {
 	Path           string `json:"path"`
 	BundleID       string `json:"bundleId"`
 	DisplayVersion string `json:"displayVersion"`
+	Build          string `json:"build,omitempty"`
 	Name           string `json:"name"`
 }
 
@@ -612,6 +660,7 @@ func (c *core) download(ctx context.Context, op int64, args downloadArgs) (any, 
 		}
 
 		result.DisplayVersion = info.Version
+		result.Build = info.Build
 		if info.Name != "" {
 			result.Name = info.Name
 		}
@@ -623,6 +672,7 @@ func (c *core) download(ctx context.Context, op int64, args downloadArgs) (any, 
 type bundleInfo struct {
 	BundleID    string `plist:"CFBundleIdentifier"`
 	Version     string `plist:"CFBundleShortVersionString"`
+	Build       string `plist:"CFBundleVersion"`
 	Name        string `plist:"CFBundleName"`
 	DisplayName string `plist:"CFBundleDisplayName"`
 }

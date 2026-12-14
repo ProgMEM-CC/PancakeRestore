@@ -3,37 +3,49 @@ import SwiftUI
 @MainActor
 struct DownloadsView: View {
     @State private var files: [URL] = []
+    @State private var packages: [URL: DownloadedPackage] = [:]
     @State private var installError: String?
+    @State private var confirmDeleteAll = false
+    @ObservedObject private var server = InstallServer.shared
 
     var body: some View {
         NavigationStack {
             List {
                 if files.isEmpty {
-                    ContentUnavailableView("No downloads", systemImage: "tray",
-                                           description: Text("IPAs you download appear here and in the Files app under PancakeRestore › IPAs."))
-                }
-                ForEach(files, id: \.self) { file in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(file.deletingPathExtension().lastPathComponent).font(.body)
-                        Text(size(of: file)).font(.caption).foregroundStyle(.secondary)
-                        HStack {
-                            Button("Install", systemImage: "arrow.down.app") { install(file) }
-                            Spacer()
-                            ShareLink(item: file) { Label("Share", systemImage: "square.and.arrow.up") }
-                        }
-                        .buttonStyle(.borderless)
+                    VStack(spacing: 10) {
+                        Image(systemName: "tray")
+                            .font(.system(size: 40))
+                            .foregroundStyle(.secondary)
+                        Text("No downloads")
+                            .font(.title3.weight(.semibold))
+                        Text("IPAs you download appear here and in the Files app under PancakeRestore › IPAs.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 30)
+                    .listRowBackground(Color.clear)
                 }
-                .onDelete { offsets in
-                    for index in offsets { try? FileManager.default.removeItem(at: files[index]) }
-                    reload()
+                Section {
+                    ForEach(files, id: \.self) { file in
+                        row(file)
+                            .task(id: file) { await loadPackage(file) }
+                    }
+                    .onDelete { offsets in
+                        for index in offsets { try? FileManager.default.removeItem(at: files[index]) }
+                        reload()
+                    }
+                } footer: {
+                    if !files.isEmpty {
+                        Text("After installing, turn off Settings › App Store › App Updates, or iOS may update the app back.")
+                    }
                 }
 
-                if let serving = InstallServer.shared.serving {
+                if let serving = server.serving {
                     Section {
-                        Text("Serving \(serving.lastPathComponent) to the installer: \(ByteCountFormatter.string(fromByteCount: InstallServer.shared.bytesSent, countStyle: .file)) sent.")
-                        Button("Stop", role: .destructive) { InstallServer.shared.stop() }
+                        Text("Serving \(serving.lastPathComponent) to the installer: \(ByteCountFormatter.string(fromByteCount: server.bytesSent, countStyle: .file)) sent.")
+                        Button("Stop", role: .destructive) { server.stop() }
                     } footer: {
                         Text("Keep PancakeRestore open until the app finishes installing.")
                     }
@@ -44,15 +56,64 @@ struct DownloadsView: View {
                     MadeByFooter()
                 }
             }
+            .readableWidth()
             .navigationTitle("Downloads")
+            .toolbar {
+                if !files.isEmpty {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Delete All", role: .destructive) { confirmDeleteAll = true }
+                    }
+                }
+            }
             .onAppear(perform: reload)
             .refreshable { reload() }
+            .alert("Delete all downloads?", isPresented: $confirmDeleteAll) {
+                Button("Delete All", role: .destructive) { deleteAll() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes \(files.count) IPA \(files.count == 1 ? "file" : "files") from this device.")
+            }
             .alert("Install failed", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(installError ?? "")
             }
         }
+    }
+
+    private func row(_ file: URL) -> some View {
+        let package = packages[file]
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title(of: file, package))
+            Text(details(of: file, package))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
+                Button { install(file) } label: { Label("Install", systemImage: "arrow.down.app") }
+                Spacer()
+                ShareLink(item: file) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func title(of file: URL, _ package: DownloadedPackage?) -> String {
+        guard let package else { return file.deletingPathExtension().lastPathComponent }
+        return package.name.isEmpty ? package.bundleId : package.name
+    }
+
+    private func details(of file: URL, _ package: DownloadedPackage?) -> String {
+        var parts: [String] = []
+        if let package, !package.displayVersion.isEmpty {
+            var version = "Version \(package.displayVersion)"
+            if let build = package.build, !build.isEmpty, build != package.displayVersion {
+                version += " (\(build))"
+            }
+            parts.append(version)
+        }
+        parts.append(size(of: file))
+        return parts.joined(separator: " · ")
     }
 
     private func reload() {
@@ -65,6 +126,21 @@ struct DownloadsView: View {
                 let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 return a > b
             }
+        packages = packages.filter { files.contains($0.key) }
+    }
+
+    private func deleteAll() {
+        for file in files { try? FileManager.default.removeItem(at: file) }
+        ConsoleLog.shared.add("Deleted \(files.count) downloaded IPAs")
+        reload()
+    }
+
+    private func loadPackage(_ file: URL) async {
+        guard packages[file] == nil else { return }
+        if let package = try? await StoreCore.shared.call(
+            "packageInfo", ["path": file.path(percentEncoded: false)], as: DownloadedPackage.self) {
+            packages[file] = package
+        }
     }
 
     private func size(of file: URL) -> String {
@@ -75,11 +151,16 @@ struct DownloadsView: View {
     private func install(_ file: URL) {
         Task {
             do {
-                let info = try await StoreCore.shared.call(
-                    "packageInfo", ["path": file.path(percentEncoded: false)], as: DownloadedPackage.self)
+                let package: DownloadedPackage
+                if let known = packages[file] {
+                    package = known
+                } else {
+                    package = try await StoreCore.shared.call(
+                        "packageInfo", ["path": file.path(percentEncoded: false)], as: DownloadedPackage.self)
+                }
                 try InstallServer.shared.install(
-                    ipa: file, bundleID: info.bundleId, version: info.displayVersion,
-                    title: info.name.isEmpty ? info.bundleId : info.name)
+                    ipa: file, bundleID: package.bundleId, version: package.displayVersion,
+                    title: package.name.isEmpty ? package.bundleId : package.name)
             } catch {
                 installError = error.localizedDescription
             }

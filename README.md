@@ -4,7 +4,7 @@
   <br>
   <h1>PancakeRestore</h1>
   <p>Jailed iOS app downgrader built on <a href="https://github.com/majd/ipatool">ipatool</a>, in the spirit of <a href="https://github.com/jailbreakdotparty/PancakeStore">PancakeStore</a>.</p>
-  <p>Supports iOS 17.0 and later. No jailbreak, JIT or computer needed once installed.</p>
+  <p>Supports iOS 16.4 and later. No jailbreak, JIT or computer needed once installed.</p>
   <p><a href="https://github.com/alishat0/PancakeRestore/releases">Releases</a> • <a href="https://github.com/alishat0/PancakeRestore/issues">Issues</a></p>
 </div>
 
@@ -28,11 +28,20 @@ Once you're signed in, it lists an app's old versions, downloads the one you pic
 
 ## Installation
 Please make sure that the following requirements are met:
-- Your device is running iOS 17.0 or later.
-- You have an Apple ID with 2FA enabled.
+- Your device is running iOS 16.4 or later.
+- You have an Apple ID. Two-factor authentication works but isn't required.
 - You have a sideloading method of your choice. (LiveContainer works!)
 
 Download `PancakeRestore.ipa` from [Releases](https://github.com/alishat0/PancakeRestore/releases) and install it with your sideloading method.
+
+### Source
+Add the PancakeRestore source to get updates in AltStore, SideStore or any app that reads AltStore sources:
+
+```
+https://raw.githubusercontent.com/alishat0/PancakeRestore/main/apps.json
+```
+
+[Add to AltStore](altstore://source?url=https://raw.githubusercontent.com/alishat0/PancakeRestore/main/apps.json) • [Add to SideStore](sidestore://source?url=https://raw.githubusercontent.com/alishat0/PancakeRestore/main/apps.json)
 
 ### Building from source
 You need a Mac with Xcode 26 or later, [Go](https://go.dev/dl/) and CMake (`brew install go cmake`).
@@ -47,19 +56,25 @@ This writes an unsigned `PancakeRestore.ipa`. The first build fetches ipatool an
 
 ## Usage
 The target app must meet the following requirements:
-- The app has been downloaded from the App Store with the same Apple ID you're using to log in. For free apps, turn on **Get licence for free apps** in Settings instead.
+- The app has been downloaded from the App Store with the same Apple ID you're using to log in. For free apps, turn on **Get licence for free apps** on the Downgrade screen instead.
 - The app isn't installed on your device (offloading works).
 - The app actually has valid versions to downgrade to (some don't, so keep this in mind).
 
 Then:
 1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes.
-2. Paste an App Store link, app ID or bundle ID, pick a version and download it.
-3. Tap **Install** and accept the iOS prompt.
+2. Search for an app by name, or paste an App Store link, app ID or bundle ID. You can change the store region for searching, and star apps to keep them in Favourites.
+3. Choose how to load versions: the **version server** (fast, fills in every version number at once), **Apple** (slower, uses nothing else), or **enter a version ID manually**.
+4. Pick a version, download it, then tap **Install** and accept the iOS prompt.
+5. Turn off **Settings › App Store › App Updates**, or iOS may update the app back to the latest version.
+
+PancakeRestore remembers your password, encrypted on your device, so it can sign you back in when Apple asks. If you'd rather it never stored your password, turn off **Remember password**. You'll then need to sign in again whenever Apple ends your session.
 
 > Some apps refuse to run old versions and ask you to update when opened. There is nothing PancakeRestore can do about this.
 
 ## Troubleshooting
 - **"anisette provisioning returned HTTP 503":** Apple is limiting sign-in attempts from your network. Wait a while, or switch between Wi-Fi and mobile data, and try again.
+- **"That code didn't work":** The 2FA code was wrong or expired. Sign in again to get a new one.
+- **App went back to the latest version:** iOS updated it automatically. Turn off **Settings › App Store › App Updates** and install the old version again.
 - **Install doesn't start:** The install link needs an online manifest service (default `api.palera.in`). If it's down, change it in Settings.
 - **App crashes on launch:** Only install downgraded apps with the **Install** button. Re-signing App Store IPAs with SideStore, AltStore or LiveContainer breaks them.
 - **Anything else:** Open the **Console** tab, copy the log and include it in your issue. It never contains passwords, tokens or 2FA codes.

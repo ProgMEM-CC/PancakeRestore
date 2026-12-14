@@ -2,14 +2,12 @@ import SwiftUI
 
 @MainActor
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @State private var confirmSignOut = false
     @State private var cacheSize = ""
+    @ObservedObject private var server = InstallServer.shared
 
     var body: some View {
-        @Bindable var model = model
-        @Bindable var server = InstallServer.shared
-
         NavigationStack {
             Form {
                 Section("Account") {
@@ -23,15 +21,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Get licence for free apps", isOn: $model.acquireLicense)
+                    Toggle("Remember password", isOn: $model.rememberPassword)
+                } header: {
+                    Text("Security")
                 } footer: {
-                    Text("If this Apple ID has never downloaded a free app, PancakeRestore \"gets\" it first, as the App Store's Get button does. Paid apps are never bought.")
-                }
-
-                Section {
-                    Toggle("Quick version history", isOn: $model.quickHistory)
-                } footer: {
-                    Text("Fills in every version number at once from apis.bilin.eu.org, the service PancakeStore used, instead of asking Apple one version at a time. The service only receives the app ID.")
+                    Text(model.rememberPassword
+                         ? "Your password is kept encrypted on this device so PancakeRestore can sign you back in when Apple asks."
+                         : "Your password is never stored. You'll need to sign in again each time Apple ends your session, which can be every few days.")
                 }
 
                 Section {
@@ -65,6 +61,7 @@ struct SettingsView: View {
                     MadeByFooter()
                 }
             }
+            .readableWidth()
             .navigationTitle("Settings")
             .onAppear { cacheSize = measureCaches() }
             .confirmationDialog("Sign out of \(model.account?.email ?? "")?", isPresented: $confirmSignOut, titleVisibility: .visible) {

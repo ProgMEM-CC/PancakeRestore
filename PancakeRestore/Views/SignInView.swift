@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 struct SignInView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @State private var email = ""
     @State private var password = ""
     @State private var code = ""
@@ -26,7 +26,15 @@ struct SignInView: View {
                             .focused($codeFocused)
                     }
                 } footer: {
-                    Text("Your Apple ID is sent only to Apple. PancakeRestore keeps it on this device, encrypted, so it can sign in again when Apple asks.")
+                    Text("Your Apple ID is sent only to Apple.")
+                }
+
+                Section {
+                    Toggle("Remember password", isOn: $model.rememberPassword)
+                } footer: {
+                    Text(model.rememberPassword
+                         ? "Kept encrypted on this device so PancakeRestore can sign you back in when Apple asks."
+                         : "Never stored. You'll need to sign in again each time Apple ends your session.")
                 }
 
                 if let error = model.loginError {
@@ -59,8 +67,9 @@ struct SignInView: View {
                     MadeByFooter()
                 }
             }
+            .readableWidth()
             .navigationTitle("Sign In")
-            .onChange(of: model.needsCode) { _, needed in codeFocused = needed }
+            .onChange(of: model.needsCode) { needed in codeFocused = needed }
         }
     }
 }

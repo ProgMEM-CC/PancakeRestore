@@ -60,3 +60,13 @@ func openLibrary(ctx context.Context) (library, error) {
 		lookup: func(name string) uintptr { return addresses[name] },
 	}, nil
 }
+
+func resolveSymbol(_ uintptr, name string) uintptr {
+	for index, symbol := range staticSymbols {
+		if symbol == name {
+			return uintptr(C.pancakerestore_uc_symbol(C.int(index)))
+		}
+	}
+
+	return 0
+}

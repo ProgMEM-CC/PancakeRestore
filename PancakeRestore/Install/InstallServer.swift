@@ -3,20 +3,19 @@ import Network
 import UIKit
 
 @MainActor
-@Observable
-final class InstallServer {
+final class InstallServer: ObservableObject {
     static let shared = InstallServer()
 
     static let defaultManifestService = "https://api.palera.in/genPlist"
 
-    var manifestService = UserDefaults.standard.string(forKey: "manifestService") ?? InstallServer.defaultManifestService {
+    @Published var manifestService = UserDefaults.standard.string(forKey: "manifestService") ?? InstallServer.defaultManifestService {
         didSet { UserDefaults.standard.set(manifestService, forKey: "manifestService") }
     }
 
-    private(set) var serving: URL?
-    private(set) var bytesSent: Int64 = 0
-    @ObservationIgnored private var listener: NWListener?
-    @ObservationIgnored private var background: UIBackgroundTaskIdentifier = .invalid
+    @Published private(set) var serving: URL?
+    @Published private(set) var bytesSent: Int64 = 0
+    private var listener: NWListener?
+    private var background: UIBackgroundTaskIdentifier = .invalid
 
     func install(ipa: URL, bundleID: String, version: String, title: String) throws {
         stop()
