@@ -42,11 +42,13 @@ struct AppQuery: Encodable, Equatable {
     var appId: Int64 = 0
     var bundleId: String = ""
     var platform: String
+    var acquireLicense: Bool = false
 
-    init(appId: Int64, bundleId: String, platform: String) {
+    init(appId: Int64, bundleId: String, platform: String, acquireLicense: Bool = false) {
         self.appId = appId
         self.bundleId = bundleId
         self.platform = platform
+        self.acquireLicense = acquireLicense
     }
 
     init?(_ text: String, platform: String) {

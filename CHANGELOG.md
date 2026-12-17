@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed "Get licence for free apps": Apple refuses to show the version list of a free app the Apple ID has never downloaded, so the toggle's licence step never ran and the error told you to turn it on while it was already on. PancakeRestore now gets the licence (free apps only) when loading versions too, and then the download starts normally.
+- Paid apps are still never bought: if a paid app has no licence, you get the ordinary message suggesting to get it once from the App Store.
+
 ## 0.2
 
 - Search for apps by name, or paste an App Store link, app ID or bundle ID.

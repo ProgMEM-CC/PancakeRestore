@@ -154,7 +154,12 @@ final class AppModel: ObservableObject {
         defer { loadingVersions = false }
 
         do {
-            let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+            let request = AppQuery(
+                appId: summary.id,
+                bundleId: summary.bundleId,
+                platform: platform,
+                acquireLicense: acquireLicense
+            )
             let list = try await core.call("listVersions", request, as: VersionList.self)
             app = list.app
             latestVersionID = list.latest

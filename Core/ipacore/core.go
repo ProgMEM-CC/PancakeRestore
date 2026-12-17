@@ -194,13 +194,13 @@ func run(op int64, method string, raw []byte) (any, error) {
 
 		return c.lookup(args)
 	case "listVersions":
-		var args appArgs
+		var args versionListArgs
 		if err := json.Unmarshal(raw, &args); err != nil {
 			return nil, err
 		}
 
 		operations.setPhase(op, "listingVersions")
-		logInfo("Looking up versions for %s", describeApp(args))
+		logInfo("Looking up versions for %s", describeApp(args.appArgs))
 
 		return c.listVersions(ctx, args)
 	case "versionMetadata":
@@ -470,27 +470,60 @@ type versionsResult struct {
 	Latest   string    `json:"latest"`
 }
 
-func (c *core) listVersions(ctx context.Context, args appArgs) (any, error) {
-	account, app, platform, err := c.resolveApp(args)
+// versionListArgs carries the toggle from the app: Apple refuses to list
+// versions to an Apple ID without a licence, so the licence has to be
+// acquired (free apps only) before the list can load.
+type versionListArgs struct {
+	appArgs
+	AcquireLicense bool `json:"acquireLicense"`
+}
+
+func (c *core) listVersions(ctx context.Context, args versionListArgs) (any, error) {
+	account, app, platform, err := c.resolveApp(args.appArgs)
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := c.store.ListVersions(appstore.ListVersionsInput{
-		Context:  ctx,
-		Account:  account,
-		App:      app,
-		Platform: platform,
-	})
-	if err != nil {
+	purchased := false
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		out, err := c.store.ListVersions(appstore.ListVersionsInput{
+			Context:  ctx,
+			Account:  account,
+			App:      app,
+			Platform: platform,
+		})
+		if err == nil {
+			return versionsResult{
+				App:      appResult{ID: app.ID, BundleID: app.BundleID, Name: app.Name, Version: app.Version, Price: app.Price},
+				Versions: out.ExternalVersionIdentifiers,
+				Latest:   out.LatestExternalVersionID,
+			}, nil
+		}
+
+		if errors.Is(err, appstore.ErrLicenseRequired) && args.AcquireLicense && !purchased && app.Price <= 0 {
+			purchased = true
+
+			logInfo("This Apple ID has no licence for %s; getting it so the version list can load (free apps only)", app.BundleID)
+
+			purchaseErr := c.store.Purchase(appstore.PurchaseInput{Account: account, App: app, Platform: platform})
+			if purchaseErr != nil && !errors.Is(purchaseErr, appstore.ErrLicenseAlreadyExists) {
+				return nil, purchaseErr
+			}
+
+			if refreshed, accountErr := c.account(); accountErr == nil {
+				account = refreshed
+			}
+
+			continue
+		}
+
 		return nil, err
 	}
-
-	return versionsResult{
-		App:      appResult{ID: app.ID, BundleID: app.BundleID, Name: app.Name, Version: app.Version, Price: app.Price},
-		Versions: out.ExternalVersionIdentifiers,
-		Latest:   out.LatestExternalVersionID,
-	}, nil
 }
 
 type versionArgs struct {
@@ -617,6 +650,12 @@ func (c *core) download(ctx context.Context, op int64, args downloadArgs) (any, 
 
 			account = login.Account
 		case errors.Is(err, appstore.ErrLicenseRequired) && args.AcquireLicense && !purchased:
+			if app.Price > 0 {
+				// Paid apps are never bought: surface the ordinary licence
+				// error so the app can show its normal hint.
+				return nil, err
+			}
+
 			purchased = true
 
 			operations.setPhase(op, "acquiringLicense")
