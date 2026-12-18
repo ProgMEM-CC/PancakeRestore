@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 struct DownloadsView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var files: [URL] = []
     @State private var packages: [URL: DownloadedPackage] = [:]
     @State private var installError: String?
@@ -38,7 +39,7 @@ struct DownloadsView: View {
                     }
                 } footer: {
                     if !files.isEmpty {
-                        Text("After installing, turn off Settings › App Store › App Updates, or iOS may update the app back.")
+                        Text("After installing, turn off Settings › App Store › App Updates, or iOS may update the app back. You can also share an IPA from Files or AirDrop to PancakeRestore to add it here; only App Store IPAs with their licence will install.")
                     }
                 }
 
@@ -66,6 +67,7 @@ struct DownloadsView: View {
                 }
             }
             .onAppear(perform: reload)
+            .onChange(of: model.downloadsRevision) { _ in reload() }
             .refreshable { reload() }
             .alert("Delete all downloads?", isPresented: $confirmDeleteAll) {
                 Button("Delete All", role: .destructive) { deleteAll() }
@@ -77,6 +79,11 @@ struct DownloadsView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(installError ?? "")
+            }
+            .alert("Couldn't add IPA", isPresented: Binding(get: { model.importError != nil }, set: { if !$0 { model.importError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.importError ?? "")
             }
         }
     }

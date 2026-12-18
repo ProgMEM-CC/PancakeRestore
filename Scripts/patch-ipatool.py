@@ -48,4 +48,8 @@ edit(assets / "assets.go",
      "\tl.installed = &bundle\n"
      "\tassetsLoaded.Store(true)\n")
 
+edit(root / "internal/store/backend.go",
+     "\tif operation != \"authenticate\" {\n",
+     "\tif operation != \"authenticate\" && operation != \"purchase\" {\n")
+
 print("ipatool patched for PancakeRestore")

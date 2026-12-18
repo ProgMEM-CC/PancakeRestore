@@ -1,8 +1,16 @@
 import Foundation
 import UIKit
 
+enum AppTab: Hashable {
+    case downgrade, downloads, console, settings
+}
+
 @MainActor
 final class AppModel: ObservableObject {
+    @Published var tab = AppTab.downgrade
+    @Published var downloadsRevision = 0
+    @Published var importError: String?
+
     @Published var account: Account?
     @Published var checkedAccount = false
     @Published var signingIn = false
@@ -50,7 +58,7 @@ final class AppModel: ObservableObject {
     private var detailsWorker: Task<Void, Never>?
     private var detailsToken = UUID()
     private var visibleRows: Set<String> = []
-    private var failedDetails: Set<String> = []
+    private var checkedDetails: Set<String> = []
     private let versionCache = VersionCache()
     private var downloadOperation: StoreCore.Operation?
 
@@ -150,12 +158,12 @@ final class AppModel: ObservableObject {
         app = nil
         versionIDs = []
         details = [:]
-        failedDetails = []
+        checkedDetails = []
         defer { loadingVersions = false }
 
         do {
             let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
-            let list = try await core.call("listVersions", request, as: VersionList.self)
+            let list = try await fetchVersions(request)
             app = list.app
             latestVersionID = list.latest
             versionIDs = list.versions.reversed()
@@ -166,6 +174,16 @@ final class AppModel: ObservableObject {
             pumpDetails()
         } catch {
             searchError = error.localizedDescription
+        }
+    }
+
+    private func fetchVersions(_ request: AppQuery) async throws -> VersionList {
+        do {
+            return try await core.call("listVersions", request, as: VersionList.self)
+        } catch let error as CoreError where error.kind == "licenseRequired" && acquireLicense {
+            ConsoleLog.shared.add("Getting a licence for this free app so its versions can load")
+            _ = try await core.call("getLicence", request, as: Empty.self)
+            return try await core.call("listVersions", request, as: VersionList.self)
         }
     }
 
@@ -194,7 +212,7 @@ final class AppModel: ObservableObject {
         app = nil
         versionIDs = []
         details = [:]
-        failedDetails = []
+        checkedDetails = []
         latestVersionID = ""
         lastDownload = nil
         downloadError = nil
@@ -240,14 +258,18 @@ final class AppModel: ObservableObject {
         detailsToken = token
         detailsWorker = Task { [core, versionCache] in
             while !Task.isCancelled, let id = self.nextWantedDetail() {
+                self.checkedDetails.insert(id)
                 let query = VersionQuery(appId: app.id, bundleId: app.bundleId, platform: platform, versionId: id)
                 do {
-                    let info = try await core.call("versionMetadata", query, as: VersionDetails.self)
+                    var info = try await core.call("versionMetadata", query, as: VersionDetails.self)
                     guard self.app?.id == app.id else { break }
+                    if info.displayVersion.isEmpty, let known = self.details[id]?.displayVersion {
+                        info.displayVersion = known
+                    }
                     self.details[id] = info
                     versionCache.store(self.details, appID: app.id)
                 } catch {
-                    self.failedDetails.insert(id)
+                    continue
                 }
             }
             if self.detailsToken == token { self.detailsWorker = nil }
@@ -255,7 +277,7 @@ final class AppModel: ObservableObject {
     }
 
     private func nextWantedDetail() -> String? {
-        versionIDs.first { visibleRows.contains($0) && details[$0] == nil && !failedDetails.contains($0) }
+        versionIDs.first { visibleRows.contains($0) && details[$0]?.date == nil && !checkedDetails.contains($0) }
     }
 
     private func stopDetails() {
@@ -339,5 +361,39 @@ final class AppModel: ObservableObject {
 
     func cancelDownload() {
         downloadOperation?.cancel()
+    }
+
+    func importIPA(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "ipa" else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let directory = Self.downloadsDirectory
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            if url.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
+                tab = .downloads
+                return
+            }
+            let name = url.deletingPathExtension().lastPathComponent
+            var target = directory.appending(path: "\(name).ipa")
+            var counter = 2
+            while manager.fileExists(atPath: target.path(percentEncoded: false)) {
+                target = directory.appending(path: "\(name) \(counter).ipa")
+                counter += 1
+            }
+            if url.path(percentEncoded: false).contains("/Documents/Inbox/") {
+                try manager.moveItem(at: url, to: target)
+            } else {
+                try manager.copyItem(at: url, to: target)
+            }
+            ConsoleLog.shared.add("Added \(target.lastPathComponent) to Downloads")
+            downloadsRevision += 1
+            tab = .downloads
+        } catch {
+            importError = "Couldn't add that IPA: \(error.localizedDescription)"
+            tab = .downloads
+        }
     }
 }

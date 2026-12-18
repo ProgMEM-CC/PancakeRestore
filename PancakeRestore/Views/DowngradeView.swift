@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct DowngradeView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var updates = UpdateChecker.shared
     @State private var confirm: String?
     @State private var installError: String?
     @State private var versionFilter = ""
@@ -12,6 +13,17 @@ struct DowngradeView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
+                    if updates.showBanner, let release = updates.available {
+                        Section {
+                            Link(destination: release.htmlURL) {
+                                Label("PancakeRestore \(release.version) is available", systemImage: "arrow.down.circle")
+                            }
+                            Button("Not now") { updates.dismiss() }
+                        } footer: {
+                            Text("You have \(UpdateChecker.currentVersion). If you added the PancakeRestore source to AltStore or SideStore, update from there.")
+                        }
+                    }
+
                     searchSection
 
                     Section {
@@ -102,6 +114,10 @@ struct DowngradeView: View {
                     Task { await model.download(versionID: id) }
                 }
                 Button("Cancel", role: .cancel) {}
+            } message: { id in
+                if let date = model.details[id]?.date {
+                    Text("Released \(date.formatted(date: .long, time: .omitted)).")
+                }
             }
             .alert("Install failed", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
                 Button("OK", role: .cancel) {}

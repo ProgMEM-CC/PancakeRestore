@@ -69,6 +69,10 @@ Then:
 
 PancakeRestore remembers your password, encrypted on your device, so it can sign you back in when Apple asks. If you'd rather it never stored your password, turn off **Remember password**. You'll then need to sign in again whenever Apple ends your session.
 
+You can also share an IPA from Files, Safari or AirDrop to PancakeRestore to add it to **Downloads** and install it from there. Only App Store IPAs that still have their licence will install, like the ones PancakeRestore downloads.
+
+PancakeRestore checks GitHub for new releases when it opens and shows a banner when one is out.
+
 > Some apps refuse to run old versions and ask you to update when opened. There is nothing PancakeRestore can do about this.
 
 ## Troubleshooting

@@ -203,6 +203,22 @@ func run(op int64, method string, raw []byte) (any, error) {
 		logInfo("Looking up versions for %s", describeApp(args))
 
 		return c.listVersions(ctx, args)
+	case "getLicence":
+		var args appArgs
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return nil, err
+		}
+
+		operations.setPhase(op, "acquiringLicense")
+
+		account, app, platform, err := c.resolveApp(args)
+		if err != nil {
+			return nil, err
+		}
+
+		_, err = c.acquireFreeLicence(account, app, platform)
+
+		return struct{}{}, err
 	case "versionMetadata":
 		var args versionArgs
 		if err := json.Unmarshal(raw, &args); err != nil {
@@ -470,6 +486,25 @@ type versionsResult struct {
 	Latest   string    `json:"latest"`
 }
 
+func (c *core) acquireFreeLicence(account appstore.Account, app appstore.App, platform appstore.Platform) (appstore.Account, error) {
+	if app.Price > 0 {
+		return account, appstore.ErrLicenseRequired
+	}
+
+	logInfo("This Apple ID has no licence for %s; getting it (free apps only)", app.BundleID)
+
+	err := c.store.Purchase(appstore.PurchaseInput{Account: account, App: app, Platform: platform})
+	if err != nil && !errors.Is(err, appstore.ErrLicenseAlreadyExists) {
+		return account, err
+	}
+
+	if refreshed, accountErr := c.account(); accountErr == nil {
+		account = refreshed
+	}
+
+	return account, nil
+}
+
 func (c *core) listVersions(ctx context.Context, args appArgs) (any, error) {
 	account, app, platform, err := c.resolveApp(args)
 	if err != nil {
@@ -620,15 +655,10 @@ func (c *core) download(ctx context.Context, op int64, args downloadArgs) (any, 
 			purchased = true
 
 			operations.setPhase(op, "acquiringLicense")
-			logInfo("This Apple ID has no licence for %s; getting it (free apps only)", app.BundleID)
 
-			purchaseErr := c.store.Purchase(appstore.PurchaseInput{Account: account, App: app, Platform: platform})
-			if purchaseErr != nil && !errors.Is(purchaseErr, appstore.ErrLicenseAlreadyExists) {
-				return nil, purchaseErr
-			}
-
-			if refreshed, accountErr := c.account(); accountErr == nil {
-				account = refreshed
+			account, err = c.acquireFreeLicence(account, app, platform)
+			if err != nil {
+				return nil, err
 			}
 		default:
 			return nil, err

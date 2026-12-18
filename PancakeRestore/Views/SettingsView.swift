@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var cacheSize = ""
     @ObservedObject private var server = InstallServer.shared
+    @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
         NavigationStack {
@@ -52,6 +53,26 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
+                    LabeledContent("Version", value: "\(UpdateChecker.currentVersion) (\(UpdateChecker.currentBuild))")
+                    if let release = updates.available {
+                        Link("Get PancakeRestore \(release.version)", destination: release.htmlURL)
+                    }
+                    Button {
+                        Task { await updates.check() }
+                    } label: {
+                        HStack {
+                            Text(updates.checking ? "Checking…" : "Check for Updates")
+                            Spacer()
+                            if !updates.checking {
+                                if updates.failed {
+                                    Text("Couldn't check").foregroundStyle(.secondary)
+                                } else if updates.latest != nil && updates.available == nil {
+                                    Text("Up to date").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(updates.checking)
                     Text("PancakeRestore uses ipatool's App Store code, running Apple's signing components in the Unicorn interpreter. No jailbreak or JIT needed.")
                         .font(.footnote)
                 }

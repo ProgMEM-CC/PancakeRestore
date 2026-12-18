@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3
+
+- Fixed **Get licence for free apps** when loading versions from Apple: free apps the Apple ID has never downloaded now load.
+- Fixed getting a licence failing with "execution outside the pinned image". 
+- Release dates now load for versions filled in by the version server too.
+- The download prompt shows when the version was released.
+- PancakeRestore tells you when a new release is out, and Settings shows your version with a Check for Updates button.
+- Share an IPA from Files, Safari or AirDrop to PancakeRestore to add it to Downloads.
+
 ## 0.2
 
 - Search for apps by name, or paste an App Store link, app ID or bundle ID.
