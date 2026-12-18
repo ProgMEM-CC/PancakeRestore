@@ -119,7 +119,7 @@ struct CoreError: LocalizedError, Decodable {
         case "invalidCredentials": "Apple didn't accept that Apple ID or password."
         case "passwordTokenExpired": "Apple ended your session. Sign in again."
         case "keychainCorrupt": "The encrypted sign-in data on this device is damaged, so sign-in can't be saved. Remove the keychain file below, then sign in again."
-        case "licenseRequired": "This Apple ID has never downloaded this app. Turn on \"Get licence for free apps\" or get it once from the App Store."
+        case "licenseRequired": "This Apple ID has never downloaded this app. Tap GET to get it with your Apple ID (free apps only), or get it once from the App Store. Paid apps are never bought."
         case "subscriptionRequired": "This app needs a subscription on this Apple ID."
         case "cancelled": "Cancelled."
         default: message.contains("returned HTTP 503")

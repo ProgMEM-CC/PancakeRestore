@@ -95,4 +95,9 @@ edit(assets / "http_buffer_test.go",
      "\tBeforeEach(func() { ConfigureParallelDownload(false, defaultParallelParts) })\n"
      "\tAfterEach(func() { ConfigureParallelDownload(true, defaultParallelParts) })\n")
 
+# Purchases must reach the store backend so a free licence can be acquired.
+edit(root / "internal/store/backend.go",
+     "\tif operation != \"authenticate\" {\n",
+     "\tif operation != \"authenticate\" && operation != \"purchase\" {\n")
+
 print("ipatool patched for PancakeRestore")

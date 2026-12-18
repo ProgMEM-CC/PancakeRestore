@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct SignInView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var progress = DownloadProgressStore.shared
     @State private var email = ""
     @State private var password = ""
     @State private var code = ""
@@ -57,9 +58,9 @@ struct SignInView: View {
 
                 if model.signingIn {
                     Section {
-                        ProgressCard(progress: model.signInProgress, bytesPerSecond: model.signInSpeed)
+                        ProgressCard(kind: .signIn)
                     } footer: {
-                        if model.signInProgress.phase == "downloadingComponents" {
+                        if progress.signIn.phase == "downloadingComponents" {
                             Text("Only the first sign-in downloads these, straight from Apple. Keep PancakeRestore open.")
                         }
                     }

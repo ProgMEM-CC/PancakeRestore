@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.3",
+          "buildVersion": "3",
+          "date": "2026-12-18",
+          "localizedDescription": "- Fixed **Get licence for free apps** when loading versions from Apple: free apps the Apple ID has never downloaded now load.\n- Fixed getting a licence failing with \"execution outside the pinned image\". \n- Release dates now load for versions filled in by the version server too.\n- The download prompt shows when the version was released.\n- PancakeRestore tells you when a new release is out, and Settings shows your version with a Check for Updates button.\n- Share an IPA from Files, Safari or AirDrop to PancakeRestore to add it to Downloads.",
+          "downloadURL": "https://github.com/alishat0/PancakeRestore/releases/download/v0.3/PancakeRestore.ipa",
+          "size": 20027618,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2",
           "buildVersion": "2",
           "date": "2026-12-14",

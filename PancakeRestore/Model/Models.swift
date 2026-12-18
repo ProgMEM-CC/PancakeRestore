@@ -42,17 +42,15 @@ struct AppQuery: Encodable, Equatable {
     var appId: Int64 = 0
     var bundleId: String = ""
     var platform: String
-    var acquireLicense: Bool = false
 
-    init(appId: Int64, bundleId: String, platform: String, acquireLicense: Bool = false) {
+    init(appId: Int64, bundleId: String, platform: String) {
         self.appId = appId
         self.bundleId = bundleId
         self.platform = platform
-        self.acquireLicense = acquireLicense
     }
 
     init?(_ text: String, platform: String) {
-        self.platform = platform
+        self.init(appId: 0, bundleId: "", platform: platform)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -83,7 +81,6 @@ struct DownloadRequest: Encodable {
     var platform: String
     var versionId: String
     var outputDirectory: String
-    var acquireLicense: Bool
 }
 
 struct DownloaderSettings: Encodable {

@@ -1,15 +1,29 @@
 import Foundation
 import UIKit
 
+enum AppTab: Hashable {
+    case downgrade, downloads, console, settings
+}
+
+// App Store style licence handling: after opening an app, this tells whether
+// the Apple ID already owns it (like the App Store's "purchased" detection)
+// or whether the GET button has to acquire the licence first (free apps only).
+enum LicenceState: Equatable {
+    case owned
+    case needed(free: Bool)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
+    @Published var tab = AppTab.downgrade
+    @Published var downloadsRevision = 0
+    @Published var importError: String?
+
     @Published var account: Account?
     @Published var checkedAccount = false
     @Published var signingIn = false
     @Published var needsCode = false
     @Published var loginError: String?
-    @Published var signInProgress = CoreProgress(phase: "idle", done: 0, total: 0)
-    @Published var signInSpeed: Double = 0
 
     @Published var query = ""
     @Published var searchResults: [AppSummary] = []
@@ -30,8 +44,6 @@ final class AppModel: ObservableObject {
     @Published var searchError: String?
 
     @Published var downloading: String?
-    @Published var progress = CoreProgress(phase: "idle", done: 0, total: 0)
-    @Published var bytesPerSecond: Double = 0
     @Published var downloadError: String?
     @Published var lastDownload: DownloadedPackage?
     @Published var rememberPassword = UserDefaults.standard.object(forKey: "rememberPassword") as? Bool ?? true {
@@ -42,9 +54,10 @@ final class AppModel: ObservableObject {
             }
         }
     }
-    @Published var acquireLicense = UserDefaults.standard.bool(forKey: "acquireLicense") {
-        didSet { UserDefaults.standard.set(acquireLicense, forKey: "acquireLicense") }
-    }
+    @Published var licenceState: LicenceState?
+    @Published var acquiringLicence = false
+    @Published var licenceError: String?
+    @Published var openedSource: VersionSource = .server
     @Published var parallelDownload = UserDefaults.standard.object(forKey: "parallelDownload") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(parallelDownload, forKey: "parallelDownload")
@@ -63,7 +76,7 @@ final class AppModel: ObservableObject {
     private var detailsWorker: Task<Void, Never>?
     private var detailsToken = UUID()
     private var visibleRows: Set<String> = []
-    private var failedDetails: Set<String> = []
+    private var checkedDetails: Set<String> = []
     private let versionCache = VersionCache()
     private var downloadOperation: StoreCore.Operation?
 
@@ -84,13 +97,13 @@ final class AppModel: ObservableObject {
         signingIn = true
         loginError = nil
         keychainCorrupt = false
-        signInProgress = CoreProgress(phase: "preparing", done: 0, total: 0)
-        signInSpeed = 0
+        DownloadProgressStore.shared.signIn = CoreProgress(phase: "preparing", done: 0, total: 0)
+        DownloadProgressStore.shared.signInSpeed = 0
         let operation = StoreCore.Operation()
         let poller = ProgressPoller()
         poller.start(operation) { progress, speed in
-            self.signInProgress = progress
-            self.signInSpeed = speed
+            DownloadProgressStore.shared.signIn = progress
+            DownloadProgressStore.shared.signInSpeed = speed
         }
         defer {
             poller.stop()
@@ -190,27 +203,60 @@ final class AppModel: ObservableObject {
         app = nil
         versionIDs = []
         details = [:]
-        failedDetails = []
+        checkedDetails = []
         defer { loadingVersions = false }
 
         do {
-            let request = AppQuery(
-                appId: summary.id,
-                bundleId: summary.bundleId,
-                platform: platform,
-                acquireLicense: acquireLicense
-            )
-            let list = try await core.call("listVersions", request, as: VersionList.self)
+            openedSource = source
+            licenceState = nil
+            licenceError = nil
+            let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+            let list = try await fetchVersions(request)
             app = list.app
             latestVersionID = list.latest
             versionIDs = list.versions.reversed()
             details = versionCache.load(appID: list.app.id)
             let cached = versionIDs.filter { details[$0] != nil }.count
             ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device")
+            // The Apple ID can see the version list, so it owns the app: the
+            // App Store calls this "purchased". Downgrade options stay on.
+            licenceState = .owned
             if source == .server { await loadQuickHistory(appID: list.app.id) }
             pumpDetails()
+        } catch let error as CoreError where error.kind == "licenseRequired" {
+            // The Apple ID never got this app. Instead of an error, show the
+            // App Store's GET button (free apps) so the licence is one tap away.
+            licenceState = .needed(free: summary.isFreeApp)
+            ConsoleLog.shared.add(.warn, "\(summary.title): this Apple ID has no licence for it yet; tap GET to get it (free apps only)")
         } catch {
             searchError = error.localizedDescription
+        }
+    }
+
+    private func fetchVersions(_ request: AppQuery) async throws -> VersionList {
+        try await core.call("listVersions", request, as: VersionList.self)
+    }
+
+    // The App Store's GET button: acquires the licence for a free app the
+    // Apple ID has never downloaded, then loads the versions so the downgrade
+    // options stay available. Paid apps are never bought.
+    func getLicence() async {
+        guard let summary = selected, !acquiringLicence else { return }
+        acquiringLicence = true
+        licenceError = nil
+        defer { acquiringLicence = false }
+        do {
+            let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+            _ = try await core.call("getLicence", request, as: Empty.self)
+            ConsoleLog.shared.add("\(summary.title): licence acquired, loading versions")
+            await open(summary, source: openedSource)
+        } catch let error as CoreError where error.kind == "licenseRequired" {
+            licenceError = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
+        } catch let error as CoreError where error.kind == "passwordTokenExpired" {
+            licenceError = "Apple ended your session. Sign in again, then tap GET."
+            account = nil
+        } catch {
+            licenceError = error.localizedDescription
         }
     }
 
@@ -239,10 +285,13 @@ final class AppModel: ObservableObject {
         app = nil
         versionIDs = []
         details = [:]
-        failedDetails = []
+        checkedDetails = []
         latestVersionID = ""
         lastDownload = nil
         downloadError = nil
+        licenceState = nil
+        licenceError = nil
+        acquiringLicence = false
     }
 
     func clearSearch() {
@@ -285,14 +334,18 @@ final class AppModel: ObservableObject {
         detailsToken = token
         detailsWorker = Task { [core, versionCache] in
             while !Task.isCancelled, let id = self.nextWantedDetail() {
+                self.checkedDetails.insert(id)
                 let query = VersionQuery(appId: app.id, bundleId: app.bundleId, platform: platform, versionId: id)
                 do {
-                    let info = try await core.call("versionMetadata", query, as: VersionDetails.self)
+                    var info = try await core.call("versionMetadata", query, as: VersionDetails.self)
                     guard self.app?.id == app.id else { break }
+                    if info.displayVersion.isEmpty, let known = self.details[id]?.displayVersion {
+                        info.displayVersion = known
+                    }
                     self.details[id] = info
                     versionCache.store(self.details, appID: app.id)
                 } catch {
-                    self.failedDetails.insert(id)
+                    continue
                 }
             }
             if self.detailsToken == token { self.detailsWorker = nil }
@@ -300,7 +353,7 @@ final class AppModel: ObservableObject {
     }
 
     private func nextWantedDetail() -> String? {
-        versionIDs.first { visibleRows.contains($0) && details[$0] == nil && !failedDetails.contains($0) }
+        versionIDs.first { visibleRows.contains($0) && details[$0]?.date == nil && !checkedDetails.contains($0) }
     }
 
     private func stopDetails() {
@@ -342,15 +395,18 @@ final class AppModel: ObservableObject {
         downloading = versionID
         downloadError = nil
         lastDownload = nil
-        progress = CoreProgress(phase: "preparing", done: 0, total: 0)
 
         let operation = StoreCore.Operation()
         downloadOperation = operation
-        bytesPerSecond = 0
+        DownloadProgressStore.shared.download = CoreProgress(phase: "preparing", done: 0, total: 0)
+        DownloadProgressStore.shared.downloadSpeed = 0
         let poller = ProgressPoller()
         poller.start(operation) { progress, speed in
-            self.progress = progress
-            self.bytesPerSecond = speed
+            // Progress ticks land in their own store, so only the views that
+            // show progress re-render while a download runs and the rest of
+            // the interface keeps its place without stuttering.
+            DownloadProgressStore.shared.download = progress
+            DownloadProgressStore.shared.downloadSpeed = speed
         }
 
         let request = DownloadRequest(
@@ -358,8 +414,7 @@ final class AppModel: ObservableObject {
             bundleId: app.bundleId,
             platform: platform,
             versionId: versionID,
-            outputDirectory: Self.downloadsDirectory.path(percentEncoded: false),
-            acquireLicense: acquireLicense
+            outputDirectory: Self.downloadsDirectory.path(percentEncoded: false)
         )
 
         let background = UIApplication.shared.beginBackgroundTask(withName: "PancakeRestore download") {
@@ -368,9 +423,13 @@ final class AppModel: ObservableObject {
 
         do {
             lastDownload = try await core.call("download", request, as: DownloadedPackage.self, operation: operation)
+            downloadsRevision += 1
         } catch let error as CoreError where error.kind == "passwordTokenExpired" {
             downloadError = "Apple ended your session. Sign in again to keep downloading."
             account = nil
+        } catch let error as CoreError where error.kind == "licenseRequired" {
+            licenceState = .needed(free: (app.price <= 0))
+            downloadError = "This Apple ID has never downloaded this app. Tap GET to get it first (free apps only), then pick the version again."
         } catch let error as CoreError where error.kind == "keychainCorrupt" {
             keychainCorrupt = true
             downloadError = "The encrypted sign-in data on this device is damaged. Remove the keychain file in Settings › Troubleshooting, then sign in again."
@@ -387,5 +446,39 @@ final class AppModel: ObservableObject {
 
     func cancelDownload() {
         downloadOperation?.cancel()
+    }
+
+    func importIPA(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "ipa" else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let directory = Self.downloadsDirectory
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            if url.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
+                tab = .downloads
+                return
+            }
+            let name = url.deletingPathExtension().lastPathComponent
+            var target = directory.appending(path: "\(name).ipa")
+            var counter = 2
+            while manager.fileExists(atPath: target.path(percentEncoded: false)) {
+                target = directory.appending(path: "\(name) \(counter).ipa")
+                counter += 1
+            }
+            if url.path(percentEncoded: false).contains("/Documents/Inbox/") {
+                try manager.moveItem(at: url, to: target)
+            } else {
+                try manager.copyItem(at: url, to: target)
+            }
+            ConsoleLog.shared.add("Added \(target.lastPathComponent) to Downloads")
+            downloadsRevision += 1
+            tab = .downloads
+        } catch {
+            importError = "Couldn't add that IPA: \(error.localizedDescription)"
+            tab = .downloads
+        }
     }
 }

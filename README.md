@@ -56,18 +56,22 @@ This writes an unsigned `PancakeRestore.ipa`. The first build fetches ipatool an
 
 ## Usage
 The target app must meet the following requirements:
-- The app has been downloaded from the App Store with the same Apple ID you're using to log in. For free apps, turn on **Get licence for free apps** on the Downgrade screen instead.
+- The app has been downloaded from the App Store with the same Apple ID you're using to log in. For free apps, tap **GET** on the app's page instead — PancakeRestore gets the licence with your Apple ID, like the App Store's Get button. Paid apps are never bought.
 - The app isn't installed on your device (offloading works).
 - The app actually has valid versions to downgrade to (some don't, so keep this in mind).
 
 Then:
 1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes. Parallel downloading is on by default (Settings › Downloads) and splits that download across several simultaneous connections like a download manager; you can set the number of split parts there or turn it off.
 2. Search for an app by name, or paste an App Store link, app ID or bundle ID. You can change the store region for searching, and star apps to keep them in Favourites.
-3. Choose how to load versions: the **version server** (fast, fills in every version number at once), **Apple** (slower, uses nothing else), or **enter a version ID manually**.
-4. Pick a version, download it, then tap **Install** and accept the iOS prompt.
+3. Choose how to load versions: the **version server** (fast, fills in every version number at once), **Apple** (slower, uses nothing else), or **enter a version ID manually**. Apps you already own load their versions right away and show **OWNED**; apps you don't own show **GET**.
+4. Pick a version with its circular download button, then tap **Install** and accept the iOS prompt.
 5. Turn off **Settings › App Store › App Updates**, or iOS may update the app back to the latest version.
 
 PancakeRestore remembers your password, encrypted on your device, so it can sign you back in when Apple asks. If you'd rather it never stored your password, turn off **Remember password**. You'll then need to sign in again whenever Apple ends your session.
+
+You can also share an IPA from Files, Safari or AirDrop to PancakeRestore to add it to **Downloads** and install it from there. Only App Store IPAs that still have their licence will install, like the ones PancakeRestore downloads.
+
+PancakeRestore checks GitHub for new releases when it opens and shows a banner when one is out.
 
 > Some apps refuse to run old versions and ask you to update when opened. There is nothing PancakeRestore can do about this.
 

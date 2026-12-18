@@ -1,7 +1,10 @@
 import SwiftUI
 
+// The Downloads tab, styled after the App Store: the running download first
+// (with the same circular progress as the store), then cards for each IPA.
 @MainActor
 struct DownloadsView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var files: [URL] = []
     @State private var packages: [URL: DownloadedPackage] = [:]
     @State private var installError: String?
@@ -11,7 +14,11 @@ struct DownloadsView: View {
     var body: some View {
         NavigationStack {
             List {
-                if files.isEmpty {
+                if model.downloading != nil {
+                    activeSection
+                }
+
+                if files.isEmpty && model.downloading == nil {
                     VStack(spacing: 10) {
                         Image(systemName: "tray")
                             .font(.system(size: 40))
@@ -26,19 +33,18 @@ struct DownloadsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 30)
                     .listRowBackground(Color.clear)
-                }
-                Section {
-                    ForEach(files, id: \.self) { file in
-                        row(file)
-                            .task(id: file) { await loadPackage(file) }
-                    }
-                    .onDelete { offsets in
-                        for index in offsets { try? FileManager.default.removeItem(at: files[index]) }
-                        reload()
-                    }
-                } footer: {
-                    if !files.isEmpty {
-                        Text("After installing, turn off Settings › App Store › App Updates, or iOS may update the app back.")
+                } else if !files.isEmpty {
+                    Section {
+                        ForEach(files, id: \.self) { file in
+                            row(file)
+                                .task(id: file) { await loadPackage(file) }
+                        }
+                        .onDelete { offsets in
+                            for index in offsets { try? FileManager.default.removeItem(at: files[index]) }
+                            reload()
+                        }
+                    } footer: {
+                        Text("After installing, turn off Settings › App Store › App Updates, or iOS may update the app back. You can also share an IPA from Files or AirDrop to PancakeRestore to add it here; only App Store IPAs with their licence will install.")
                     }
                 }
 
@@ -66,6 +72,7 @@ struct DownloadsView: View {
                 }
             }
             .onAppear(perform: reload)
+            .onChange(of: model.downloadsRevision) { _ in reload() }
             .refreshable { reload() }
             .alert("Delete all downloads?", isPresented: $confirmDeleteAll) {
                 Button("Delete All", role: .destructive) { deleteAll() }
@@ -78,22 +85,77 @@ struct DownloadsView: View {
             } message: {
                 Text(installError ?? "")
             }
+            .alert("Couldn't add IPA", isPresented: Binding(get: { model.importError != nil }, set: { if !$0 { model.importError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.importError ?? "")
+            }
         }
     }
 
+    // The running download, shown the way the App Store shows one: icon,
+    // title, a circular progress ring and a stop button.
+    @ViewBuilder
+    private var activeSection: some View {
+        Section("Downloading") {
+            HStack(spacing: 12) {
+                AppIcon(url: model.selected?.artworkURL, size: 52)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.selected?.title ?? model.app?.name ?? "Download")
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    if let id = model.downloading,
+                       let info = model.details[id], !info.displayVersion.isEmpty {
+                        Text("Version \(info.displayVersion)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text("Downloading…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                ActiveDownloadRing { model.cancelDownload() }
+            }
+            .padding(.vertical, 2)
+            ProgressCard(kind: .download)
+        }
+    }
+
+    // A downloaded IPA as a card: icon, name and details, with an INSTALL
+    // pill and a share button like the App Store uses.
     private func row(_ file: URL) -> some View {
         let package = packages[file]
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(title(of: file, package))
-            Text(details(of: file, package))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack {
-                Button { install(file) } label: { Label("Install", systemImage: "arrow.down.app") }
-                Spacer()
-                ShareLink(item: file) { Label("Share", systemImage: "square.and.arrow.up") }
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color(.systemGray5))
+                .frame(width: 52, height: 52)
+                .overlay(
+                    Image(systemName: "arrow.down.doc")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.secondary)
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title(of: file, package))
+                    .font(.body)
+                    .lineLimit(1)
+                Text(details(of: file, package))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .buttonStyle(.borderless)
+            Spacer(minLength: 8)
+            VStack(spacing: 6) {
+                StorePillButton(title: "INSTALL") { install(file) }
+                ShareLink(item: file) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.blue)
+                }
+            }
         }
         .padding(.vertical, 4)
     }

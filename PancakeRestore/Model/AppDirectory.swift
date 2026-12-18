@@ -11,6 +11,20 @@ struct AppSummary: Codable, Hashable, Identifiable {
     var title: String { name.isEmpty ? bundleId : name }
 }
 
+extension AppSummary {
+    // True when the store price string suggests a free app ("Get", "Free",
+    // "$0", "0,00 €"). Unknown prices count as free: tapping GET explains
+    // that paid apps are never bought, so nothing can go wrong.
+    var isFreeApp: Bool {
+        let text = price.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return true }
+        let lowered = text.lowercased()
+        if lowered == "get" || lowered == "free" { return true }
+        let digits = text.filter { $0.isNumber }
+        return digits.isEmpty || digits.allSatisfy { $0 == "0" }
+    }
+}
+
 enum VersionSource {
     case server
     case apple
