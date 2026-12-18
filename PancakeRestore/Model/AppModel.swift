@@ -29,7 +29,6 @@ final class AppModel: ObservableObject {
     @Published var searchResults: [AppSummary] = []
     @Published var searching = false
     @Published var selected: AppSummary?
-    @Published var pendingApp: AppSummary?
     @Published var manualApp: AppSummary?
     @Published var favourites = AppLibrary.loadFavourites()
     @Published var recents = AppLibrary.loadRecents()
@@ -42,6 +41,11 @@ final class AppModel: ObservableObject {
     @Published var details: [String: VersionDetails] = [:]
     @Published var loadingVersions = false
     @Published var searchError: String?
+
+    // The App Store product page data (screenshots, description, release
+    // notes, ratings), loaded from Apple's lookup for the opened app.
+    @Published var productInfo: AppDetails?
+    @Published var loadingProductInfo = false
 
     @Published var downloading: String?
     @Published var downloadError: String?
@@ -79,6 +83,7 @@ final class AppModel: ObservableObject {
     private var checkedDetails: Set<String> = []
     private let versionCache = VersionCache()
     private var downloadOperation: StoreCore.Operation?
+    private var productInfoToken = UUID()
 
     static var downloadsDirectory: URL {
         URL.documentsDirectory.appending(path: "IPAs", directoryHint: .isDirectory)
@@ -184,12 +189,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // Tapping a result opens the product page right away, like tapping an app
+    // in the App Store: no prompts, the versions load in the background.
     func choose(_ summary: AppSummary) {
-        pendingApp = summary
+        Task { await open(summary, source: .server) }
     }
 
     func open(_ summary: AppSummary, source: VersionSource) async {
-        pendingApp = nil
         if source == .manual {
             try? await Task.sleep(for: .milliseconds(400))
             manualApp = summary
@@ -204,7 +210,9 @@ final class AppModel: ObservableObject {
         versionIDs = []
         details = [:]
         checkedDetails = []
+        productInfo = nil
         defer { loadingVersions = false }
+        Task { await loadProductInfo(summary) }
 
         do {
             openedSource = source
@@ -233,6 +241,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // Fills the product page from Apple's public lookup. Works without a
+    // licence, so screenshots, description and ratings show up even for apps
+    // that still need GET.
+    private func loadProductInfo(_ summary: AppSummary) async {
+        loadingProductInfo = true
+        defer { loadingProductInfo = false }
+        let token = UUID()
+        productInfoToken = token
+        let info = summary.id != 0
+            ? await AppDirectory.details(appID: summary.id, region: region)
+            : await AppDirectory.details(bundleID: summary.bundleId, region: region)
+        guard productInfoToken == token, selected?.id == summary.id else { return }
+        productInfo = info
+    }
+
     private func fetchVersions(_ request: AppQuery) async throws -> VersionList {
         try await core.call("listVersions", request, as: VersionList.self)
     }
@@ -250,6 +273,11 @@ final class AppModel: ObservableObject {
             _ = try await core.call("getLicence", request, as: Empty.self)
             ConsoleLog.shared.add("\(summary.title): licence acquired, loading versions")
             await open(summary, source: openedSource)
+            // The App Store's Get button starts downloading the app itself;
+            // once the licence is in, the newest version comes down at once.
+            if licenceState == .owned, !latestVersionID.isEmpty, let app, app.id == summary.id {
+                await download(versionID: latestVersionID)
+            }
         } catch let error as CoreError where error.kind == "licenseRequired" {
             licenceError = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
         } catch let error as CoreError where error.kind == "passwordTokenExpired" {
@@ -279,6 +307,17 @@ final class AppModel: ObservableObject {
         await download(versionID: id)
     }
 
+    // The header button on an owned app: brings down the newest version, the
+    // way the App Store's cloud icon does.
+    func downloadLatest() async {
+        guard downloading == nil, let summary = selected else { return }
+        if app == nil || latestVersionID.isEmpty {
+            await open(summary, source: openedSource)
+        }
+        guard !latestVersionID.isEmpty else { return }
+        await download(versionID: latestVersionID)
+    }
+
     func closeApp() {
         stopDetails()
         selected = nil
@@ -292,6 +331,8 @@ final class AppModel: ObservableObject {
         licenceState = nil
         licenceError = nil
         acquiringLicence = false
+        productInfo = nil
+        productInfoToken = UUID()
     }
 
     func clearSearch() {

@@ -64,6 +64,9 @@ final class InstallServer: ObservableObject {
 
         ConsoleLog.shared.add("Install: serving \(ipa.lastPathComponent) on 127.0.0.1:\(port)")
         ConsoleLog.shared.add("Install: asking iOS to install \(bundleID) \(version) (manifest from \(manifest?.host ?? "?"))")
+        // Remember what this tool installed so the product page can show the
+        // App Store's OPEN pill for it later.
+        InstalledApps.recordInstall(bundleID)
         UIApplication.shared.open(link) { opened in
             if !opened {
                 ConsoleLog.shared.add(.error, "Install: iOS refused to open the itms-services link")

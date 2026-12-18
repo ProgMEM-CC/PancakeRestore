@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ReadableWidth: ViewModifier {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -204,6 +205,7 @@ struct SearchField: View {
     @Binding var text: String
     var placeholder: String
     var onSubmit: () -> Void
+    var showsPasteButton = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -222,10 +224,181 @@ struct SearchField: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+            } else if showsPasteButton, UIPasteboard.general.hasStrings {
+                Button {
+                    text = UIPasteboard.general.string ?? ""
+                    onSubmit()
+                } label: {
+                    Image(systemName: "doc.on.clipboard")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemGray5)))
+    }
+}
+
+// The App Store's hairline divider, indented like the ones between product
+// page sections.
+struct AppStoreDivider: View {
+    var inset: CGFloat = 16
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(.separator))
+            .frame(height: 0.5)
+            .padding(.leading, inset)
+    }
+}
+
+// A product page section title, the way the App Store writes them: a large
+// bold heading with room to breathe.
+struct StoreSectionTitle: View {
+    var title: String
+    var trailing: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.title2.weight(.bold))
+            Spacer(minLength: 0)
+            if let trailing {
+                Text(trailing)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+// The ring that replaces the GET pill while the app itself downloads: progress
+// around the circle and a stop square inside, exactly like the App Store's
+// header button. Only this view listens to progress, so the page stays still.
+struct HeaderDownloadRing: View {
+    var action: () -> Void
+    @ObservedObject private var store = DownloadProgressStore.shared
+
+    init(action: @escaping () -> Void = {}) {
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .stroke(Color.blue.opacity(0.2), lineWidth: 2.5)
+                if let fraction = store.download.fraction {
+                    Circle()
+                        .trim(to: fraction)
+                        .stroke(Color.blue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(Color.blue)
+                    .frame(width: 11, height: 11)
+            }
+            .frame(width: 34, height: 34)
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.25), value: store.download.fraction)
+    }
+}
+
+// The App Store's cloud button: shown for apps the Apple ID owns but that are
+// not installed on this device.
+struct CloudDownloadButton: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Color.blue)
+                .frame(width: 44, height: 32)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// The Age | Size | Developer strip under the product header.
+struct ProductInfoStrip: View {
+    var entries: [(label: String, value: String)]
+    var redacted: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(entries.indices, id: \.self) { index in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(width: 0.5)
+                        .frame(maxHeight: 30)
+                }
+                VStack(alignment: .center, spacing: 3) {
+                    Text(entries[index].label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(entries[index].value)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 8)
+                .redacted(reason: redacted ? .placeholder : [])
+            }
+        }
+    }
+}
+
+// A label/value row for the Information section of the product page.
+struct ProductInfoRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+    }
+}
+
+// The App Store's screenshot carousel: rounded phone screenshots in a
+// horizontal strip.
+struct ScreenshotCarousel: View {
+    var screenshots: [URL]
+    var compact: Bool
+
+    var body: some View {
+        let height: CGFloat = compact ? 280 : 400
+        let width: CGFloat = compact ? 210 : 185
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(screenshots, id: \.self) { shot in
+                    AsyncImage(url: shot) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color(.systemGray5)
+                    }
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color(.separator), lineWidth: 0.5)
+                    )
+                }
+            }
+            .padding(.horizontal, 16)
+        }
     }
 }

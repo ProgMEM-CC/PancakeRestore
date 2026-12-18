@@ -33,11 +33,13 @@ struct DownloadsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 30)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 } else if !files.isEmpty {
                     Section {
                         ForEach(files, id: \.self) { file in
                             row(file)
                                 .task(id: file) { await loadPackage(file) }
+                                .alignmentGuide(.listRowSeparatorLeading) { _ in 16 + 52 + 12 }
                         }
                         .onDelete { offsets in
                             for index in offsets { try? FileManager.default.removeItem(at: files[index]) }
@@ -61,8 +63,11 @@ struct DownloadsView: View {
                 } footer: {
                     MadeByFooter()
                 }
+                .listRowSeparator(.hidden)
             }
-            .readableWidth()
+            .listStyle(.plain)
+            .background(Color(.systemBackground))
+            .readableWidth(background: Color(.systemBackground))
             .navigationTitle("Downloads")
             .toolbar {
                 if !files.isEmpty {

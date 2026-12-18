@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4
+
+- **No more prompts when opening an app**: tapping a search result (or a favourite or recent) opens the product page right away, and the versions load in the background from the version server. The "Load versions" alert is gone.
+- **The product page is a real App Store page**: header with a large icon and the GET / OPEN / cloud / price button, an Age | Size | Developer strip, a screenshot carousel, What's New with Apple's release notes (more/less), the Description, Ratings & Reviews with the average and star count, and the full Information table (size, category, compatibility, age rating, languages, price, seller, copyright). All of it comes from Apple's public lookup and fills in even for apps this Apple ID has never downloaded.
+- **View More Versions**: the long version list no longer sits on the product page. It moved behind a View More Versions link under What's New, into a Version History page where every release keeps its circular download button, the version filter and the year jump menu - all downgrade options stay.
+- **Installed apps are detected**, like the App Store: an app installed on this device shows **OPEN** on the product page and in search results, and OPEN brings it to the front. Detection uses LaunchServices, the apps PancakeRestore installed itself, and a scheme list for popular apps. An app the Apple ID owns but hasn't installed shows the App Store's cloud button.
+- **GET downloads like the App Store**: tapping GET acquires the licence (free apps only) and immediately downloads the newest version; the header button becomes the App Store's ring with a stop square while it runs, and turns into INSTALL when the IPA is ready. Owned apps download the newest version from the cloud button.
+- **Store region moved into its own clean row** (globe, region name, chevron) instead of being squeezed next to the paste button; the paste button now lives inside the search field and only appears when the clipboard holds text and the field is empty.
+- Search, Downloads and Sign In pages were re-styled on the plain white background with hairline separators, and the Sign In button became a filled capsule.
+- Progress ring, GET pill, circular download buttons and the lag fix (progress in its own store) carry over from 0.3.
+
 ## 0.3
 
 - Fixed **Get licence for free apps** when loading versions from Apple: Apple refuses to show the version list of a free app the Apple ID has never downloaded, so the licence is now acquired (free apps only) when loading versions too, and then the download starts normally.

@@ -71,18 +71,36 @@ struct SignInView: View {
                         Task { await model.signIn(email: email, password: password, code: code) }
                     } label: {
                         Text(model.needsCode ? "Verify" : "Sign In")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                Capsule().fill(Color.blue.opacity(signInEnabled ? 1 : 0.45))
+                            )
                     }
-                    .disabled(email.isEmpty || password.isEmpty || model.signingIn || (model.needsCode && code.count < 6))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .disabled(!signInEnabled)
+                } footer: {
+                    Text("Your Apple ID is sent only to Apple.")
                 }
+                .listRowSeparator(.hidden)
 
                 Section {
                 } footer: {
                     MadeByFooter()
                 }
+                .listRowSeparator(.hidden)
             }
+            .listStyle(.insetGrouped)
             .readableWidth()
             .navigationTitle("Sign In")
             .onChange(of: model.needsCode) { needed in codeFocused = needed }
         }
+    }
+
+    private var signInEnabled: Bool {
+        !email.isEmpty && !password.isEmpty && !model.signingIn && (!model.needsCode || code.count >= 6)
     }
 }

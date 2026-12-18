@@ -63,8 +63,8 @@ The target app must meet the following requirements:
 Then:
 1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes. Parallel downloading is on by default (Settings › Downloads) and splits that download across several simultaneous connections like a download manager; you can set the number of split parts there or turn it off.
 2. Search for an app by name, or paste an App Store link, app ID or bundle ID. You can change the store region for searching, and star apps to keep them in Favourites.
-3. Choose how to load versions: the **version server** (fast, fills in every version number at once), **Apple** (slower, uses nothing else), or **enter a version ID manually**. Apps you already own load their versions right away and show **OWNED**; apps you don't own show **GET**.
-4. Pick a version with its circular download button, then tap **Install** and accept the iOS prompt.
+3. Tapping a result opens its App Store-style page straight away — no prompts. Versions load in the background from the **version server** (fast, fills in every version number at once), and the page fills in with screenshots, description, release notes, ratings and the Information table. Apps you already own load their versions right away and show the cloud button (or **OPEN** when installed); free apps you have never downloaded show **GET**, which gets the licence and starts downloading the newest version like the App Store does.
+4. Tap **View More Versions** under What's New to open the version history, and pick a version with its circular download button. Enter a version ID by hand with the row at the bottom of that page. Then tap **Install** and accept the iOS prompt.
 5. Turn off **Settings › App Store › App Updates**, or iOS may update the app back to the latest version.
 
 PancakeRestore remembers your password, encrypted on your device, so it can sign you back in when Apple asks. If you'd rather it never stored your password, turn off **Remember password**. You'll then need to sign in again whenever Apple ends your session.
