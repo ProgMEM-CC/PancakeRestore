@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmSignOut = false
+    @State private var confirmKeychainReset = false
+    @State private var keychainResetResult: String?
     @State private var cacheSize = ""
     @ObservedObject private var server = InstallServer.shared
 
@@ -31,6 +33,19 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Parallel downloading", isOn: $model.parallelDownload)
+                    if model.parallelDownload {
+                        Stepper("Split parts: \(model.downloadSplitParts)", value: $model.downloadSplitParts, in: 2...16)
+                    }
+                } header: {
+                    Text("Downloads")
+                } footer: {
+                    Text(model.parallelDownload
+                         ? "Splits the first sign-in's Apple components download across \(model.downloadSplitParts) simultaneous connections, like a download manager. App downloads are unchanged."
+                         : "The Apple components for the first sign-in download over one connection.")
+                }
+
+                Section {
                     TextField("Manifest service", text: $server.manifestService)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -51,6 +66,14 @@ struct SettingsView: View {
                     Text("About 242 MB downloaded from Apple on first sign-in. Clearing it means the next sign-in downloads it again.")
                 }
 
+                Section {
+                    Button("Remove keychain file", role: .destructive) { confirmKeychainReset = true }
+                } header: {
+                    Text("Troubleshooting")
+                } footer: {
+                    Text("If sign-in keeps failing with “keychain file could not be decrypted”, the encrypted sign-in data is damaged, for example after restoring a backup. Removing it signs you out; sign in again afterwards.")
+                }
+
                 Section("About") {
                     Text("PancakeRestore uses ipatool's App Store code, running Apple's signing components in the Unicorn interpreter. No jailbreak or JIT needed.")
                         .font(.footnote)
@@ -66,6 +89,23 @@ struct SettingsView: View {
             .onAppear { cacheSize = measureCaches() }
             .confirmationDialog("Sign out of \(model.account?.email ?? "")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
+            }
+            .confirmationDialog("Remove the keychain file?", isPresented: $confirmKeychainReset, titleVisibility: .visible) {
+                Button("Remove keychain file", role: .destructive) {
+                    Task {
+                        await model.removeKeychainFile()
+                        keychainResetResult = model.loginError == nil
+                            ? "Removed. Sign in again to set this device up."
+                            : model.loginError
+                    }
+                }
+            } message: {
+                Text("PancakeRestore forgets the damaged sign-in data on this device. You'll stay signed out until you sign in again.")
+            }
+            .alert("Remove keychain file", isPresented: Binding(get: { keychainResetResult != nil }, set: { if !$0 { keychainResetResult = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(keychainResetResult ?? "")
             }
         }
     }

@@ -43,6 +43,18 @@ struct SignInView: View {
                     }
                 }
 
+                if model.keychainCorrupt {
+                    Section {
+                        Button(role: .destructive) {
+                            Task { await model.removeKeychainFile() }
+                        } label: {
+                            Label("Remove damaged keychain file", systemImage: "trash")
+                        }
+                    } footer: {
+                        Text("Sign-in data on this device can no longer be decrypted, for example after restoring a backup. Removing the file clears it, then sign in again.")
+                    }
+                }
+
                 if model.signingIn {
                     Section {
                         ProgressCard(progress: model.signInProgress, bytesPerSecond: model.signInSpeed)

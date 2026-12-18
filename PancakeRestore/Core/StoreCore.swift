@@ -23,13 +23,17 @@ final class StoreCore: @unchecked Sendable {
         var directory = Self.stateDirectory
         try? directory.setResourceValues(excluded)
 
-        let config: [String: String] = [
+        // JSONSerialization keeps booleans and numbers real JSON types, which
+        // the core's config struct expects for the downloader settings.
+        let config: [String: Any] = [
             "stateDirectory": Self.stateDirectory.path(percentEncoded: false),
             "keychainKey": try KeychainKey.hex(),
             "homeDirectory": NSHomeDirectory(),
             "temporaryDirectory": NSTemporaryDirectory(),
+            "parallelDownload": UserDefaults.standard.object(forKey: "parallelDownload") as? Bool ?? true,
+            "splitParts": UserDefaults.standard.object(forKey: "downloadSplitParts") as? Int ?? 8,
         ]
-        let json = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
         let reply = json.withCString { take(PRInit($0)) }
         _ = try decode(reply, as: Empty.self)
         started = true
@@ -114,6 +118,7 @@ struct CoreError: LocalizedError, Decodable {
         case "notSignedIn": "You're not signed in."
         case "invalidCredentials": "Apple didn't accept that Apple ID or password."
         case "passwordTokenExpired": "Apple ended your session. Sign in again."
+        case "keychainCorrupt": "The encrypted sign-in data on this device is damaged, so sign-in can't be saved. Remove the keychain file below, then sign in again."
         case "licenseRequired": "This Apple ID has never downloaded this app. Turn on \"Get licence for free apps\" or get it once from the App Store."
         case "subscriptionRequired": "This app needs a subscription on this Apple ID."
         case "cancelled": "Cancelled."

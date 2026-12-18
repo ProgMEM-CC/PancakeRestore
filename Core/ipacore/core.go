@@ -31,6 +31,12 @@ type initConfig struct {
 
 	HomeDirectory      string `json:"homeDirectory"`
 	TemporaryDirectory string `json:"temporaryDirectory"`
+
+	// ParallelDownload controls the gopeed-style split-connections fetch of
+	// the Apple components during sign-in. Nil keeps the default (on).
+	ParallelDownload *bool `json:"parallelDownload"`
+
+	SplitParts int `json:"splitParts"`
 }
 
 type core struct {
@@ -71,6 +77,13 @@ func initialise(cfg initConfig) error {
 
 	if err := os.MkdirAll(cfg.StateDirectory, 0o700); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
+	}
+
+	enabled, parts := downloaderSettings(downloaderArgs{Parallel: cfg.ParallelDownload, SplitParts: cfg.SplitParts})
+	assets.ConfigureParallelDownload(enabled, parts)
+
+	if enabled {
+		logInfo("Parallel downloading of Apple components is on (%d connections)", parts)
 	}
 
 	system := operatingsystem.New()
@@ -167,6 +180,12 @@ func run(op int64, method string, raw []byte) (any, error) {
 		return nil, c.logout()
 	}
 
+	// Like logout, removing the keychain file must not resurrect the stale
+	// cookie jar afterwards.
+	if method == "resetKeychain" {
+		return nil, c.resetKeychain()
+	}
+
 	defer func() { _ = c.jar.Save() }()
 
 	ctx := operations.context(op)
@@ -217,6 +236,13 @@ func run(op int64, method string, raw []byte) (any, error) {
 		}
 
 		return c.download(ctx, op, args)
+	case "configureDownloader":
+		var args downloaderArgs
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return nil, err
+		}
+
+		return nil, c.configureDownloader(args)
 	default:
 		return nil, fmt.Errorf("unknown method %q", method)
 	}
@@ -384,6 +410,65 @@ func describeApp(args appArgs) string {
 	}
 
 	return fmt.Sprintf("app ID %d", args.AppID)
+}
+
+// resetKeychain removes a keychain.bin that can no longer be decrypted and
+// starts over, so the user can simply sign in again instead of being stuck
+// with every call failing.
+func (c *core) resetKeychain() error {
+	// Revoking the old session needs the very keychain that is damaged, so
+	// it can only be best-effort.
+	_ = c.store.Revoke()
+
+	if err := c.keychain.wipe(); err != nil {
+		return err
+	}
+
+	if err := os.Remove(filepath.Join(c.config.StateDirectory, "cookies")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	logInfo("Removed the damaged keychain file; sign in again to set this device up")
+
+	return initialise(c.config)
+}
+
+type downloaderArgs struct {
+	Parallel   *bool `json:"parallel"`
+	SplitParts int   `json:"splitParts"`
+}
+
+const (
+	defaultParallelParts = 8
+	minParallelParts     = 2
+	maxParallelParts     = 16
+)
+
+func downloaderSettings(args downloaderArgs) (bool, int) {
+	enabled := args.Parallel == nil || *args.Parallel
+
+	parts := args.SplitParts
+	if parts < minParallelParts || parts > maxParallelParts {
+		parts = defaultParallelParts
+	}
+
+	return enabled, parts
+}
+
+// configureDownloader applies the app's parallel-downloading settings to the
+// Apple components fetcher. It only covers that initial download; package
+// downloads keep their own behaviour.
+func (c *core) configureDownloader(args downloaderArgs) error {
+	enabled, parts := downloaderSettings(args)
+	assets.ConfigureParallelDownload(enabled, parts)
+
+	if enabled {
+		logInfo("Parallel downloading of Apple components is on (%d connections)", parts)
+	} else {
+		logInfo("Parallel downloading of Apple components is off")
+	}
+
+	return nil
 }
 
 func (c *core) logout() error {

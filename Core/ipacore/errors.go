@@ -17,6 +17,8 @@ func classify(err error) *responseError {
 		kind = "cancelled"
 	case errors.Is(err, errNotSignedIn):
 		kind = "notSignedIn"
+	case errors.Is(err, errKeychainUndecryptable):
+		kind = "keychainCorrupt"
 	case errors.Is(err, appstore.ErrInvalidAuthCode):
 		kind = "invalidAuthCode"
 	case errors.Is(err, appstore.ErrInvalidCredentials):

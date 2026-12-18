@@ -45,6 +45,19 @@ final class AppModel: ObservableObject {
     @Published var acquireLicense = UserDefaults.standard.bool(forKey: "acquireLicense") {
         didSet { UserDefaults.standard.set(acquireLicense, forKey: "acquireLicense") }
     }
+    @Published var parallelDownload = UserDefaults.standard.object(forKey: "parallelDownload") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(parallelDownload, forKey: "parallelDownload")
+            pushDownloaderSettings()
+        }
+    }
+    @Published var downloadSplitParts = UserDefaults.standard.object(forKey: "downloadSplitParts") as? Int ?? 8 {
+        didSet {
+            UserDefaults.standard.set(min(max(downloadSplitParts, 2), 16), forKey: "downloadSplitParts")
+            pushDownloaderSettings()
+        }
+    }
+    @Published var keychainCorrupt = false
 
     private let core = StoreCore.shared
     private var detailsWorker: Task<Void, Never>?
@@ -70,6 +83,7 @@ final class AppModel: ObservableObject {
     func signIn(email: String, password: String, code: String) async {
         signingIn = true
         loginError = nil
+        keychainCorrupt = false
         signInProgress = CoreProgress(phase: "preparing", done: 0, total: 0)
         signInSpeed = 0
         let operation = StoreCore.Operation()
@@ -95,8 +109,34 @@ final class AppModel: ObservableObject {
             loginError = code.isEmpty
                 ? "Enter the 6-digit code Apple just sent to your devices."
                 : "That code didn't work. Check it and try again."
+        } catch let error as CoreError where error.kind == "keychainCorrupt" {
+            keychainCorrupt = true
+            loginError = error.localizedDescription
         } catch {
             loginError = error.localizedDescription
+        }
+    }
+
+    // Removes a keychain.bin that can no longer be decrypted, so sign-in can
+    // save again. Offered next to the sign-in error and in Settings.
+    func removeKeychainFile() async {
+        do {
+            _ = try await core.call("resetKeychain", as: Empty.self)
+            keychainCorrupt = false
+            loginError = nil
+            account = nil
+            ConsoleLog.shared.add("Removed the damaged keychain file; sign in again")
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    private func pushDownloaderSettings() {
+        let parallel = parallelDownload
+        let parts = min(max(downloadSplitParts, 2), 16)
+
+        Task { [core] in
+            _ = try? await core.call("configureDownloader", DownloaderSettings(parallel: parallel, splitParts: parts), as: Empty.self)
         }
     }
 
@@ -331,6 +371,9 @@ final class AppModel: ObservableObject {
         } catch let error as CoreError where error.kind == "passwordTokenExpired" {
             downloadError = "Apple ended your session. Sign in again to keep downloading."
             account = nil
+        } catch let error as CoreError where error.kind == "keychainCorrupt" {
+            keychainCorrupt = true
+            downloadError = "The encrypted sign-in data on this device is damaged. Remove the keychain file in Settings › Troubleshooting, then sign in again."
         } catch {
             downloadError = error.localizedDescription
         }

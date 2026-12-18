@@ -61,7 +61,7 @@ The target app must meet the following requirements:
 - The app actually has valid versions to downgrade to (some don't, so keep this in mind).
 
 Then:
-1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes.
+1. Sign in. The first sign-in downloads about 242 MB of Apple components straight from Apple and can take a few minutes. Parallel downloading is on by default (Settings › Downloads) and splits that download across several simultaneous connections like a download manager; you can set the number of split parts there or turn it off.
 2. Search for an app by name, or paste an App Store link, app ID or bundle ID. You can change the store region for searching, and star apps to keep them in Favourites.
 3. Choose how to load versions: the **version server** (fast, fills in every version number at once), **Apple** (slower, uses nothing else), or **enter a version ID manually**.
 4. Pick a version, download it, then tap **Install** and accept the iOS prompt.
@@ -74,6 +74,7 @@ PancakeRestore remembers your password, encrypted on your device, so it can sign
 ## Troubleshooting
 - **"anisette provisioning returned HTTP 503":** Apple is limiting sign-in attempts from your network. Wait a while, or switch between Wi-Fi and mobile data, and try again.
 - **"That code didn't work":** The 2FA code was wrong or expired. Sign in again to get a new one.
+- **"keychain file could not be decrypted":** The encrypted sign-in data on this device is damaged, usually after restoring a backup. Use **Remove damaged keychain file** on the Sign In screen (or Settings › Troubleshooting), then sign in again.
 - **App went back to the latest version:** iOS updated it automatically. Turn off **Settings › App Store › App Updates** and install the old version again.
 - **Install doesn't start:** The install link needs an online manifest service (default `api.palera.in`). If it's down, change it in Settings.
 - **App crashes on launch:** Only install downgraded apps with the **Install** button. Re-signing App Store IPAs with SideStore, AltStore or LiveContainer breaks them.

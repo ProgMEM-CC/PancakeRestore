@@ -86,6 +86,11 @@ struct DownloadRequest: Encodable {
     var acquireLicense: Bool
 }
 
+struct DownloaderSettings: Encodable {
+    var parallel: Bool
+    var splitParts: Int
+}
+
 struct LoginRequest: Encodable {
     var email: String
     var password: String

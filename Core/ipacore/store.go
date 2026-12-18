@@ -18,6 +18,11 @@ import (
 	"github.com/majd/ipatool/v2/pkg/util/operatingsystem"
 )
 
+// errKeychainUndecryptable marks a keychain.bin that exists but no longer
+// matches the device key (for example after restoring a backup). The only fix
+// is removing the file, which the app offers as a button.
+var errKeychainUndecryptable = errors.New("keychain file could not be decrypted; sign in again")
+
 type fileKeychain struct {
 	mu   sync.Mutex
 	path string
@@ -59,7 +64,7 @@ func (k *fileKeychain) load() (map[string][]byte, error) {
 
 	plain, err := k.aead.Open(nil, sealed[:size], sealed[size:], nil)
 	if err != nil {
-		return nil, errors.New("keychain file could not be decrypted; sign in again")
+		return nil, errKeychainUndecryptable
 	}
 
 	items := map[string][]byte{}
