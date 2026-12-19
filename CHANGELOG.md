@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5
+
+- **The fast version server is always contacted first**: opening an app now asks the community version server before Apple's slower official list, so the version selector fills in within seconds while Apple's call keeps loading in the background. Apple's list then confirms the order, the true latest version and the licence.
+- **New setting - Default version server** (Settings › Versions): Automatic (community server first, then Apple - recommended), Community server only (fastest; Apple is contacted when a download starts, which is where the licence is checked), or Apple (official) only.
+- **Fixed the build**: the 0.4 release failed to compile on CI (a Picker without a selection binding, a Section initialised two ways at once, a nil returned from a non-optional String, and a console call off the main actor). These are fixed - the Picker bug was also why the Store region row never kept the region you picked.
+- **The Store region picker works again**: it now binds to the chosen region, shows it on the row and remembers it.
+- **Pull to refresh on the product page**: fills in new versions and dates without blanking the page.
+- **Share button on the product page**, next to the favourite star: shares the app's App Store link.
+- **Copy Version ID / Copy Version Number**: long-press any version in the history list.
+- **Updated row** in the product page's Information table, showing when the current version shipped.
+- **Clear version cache** (Settings › Troubleshooting) when version dates look wrong; they refill as you scroll.
+- The version history header says where its list came from ("· version server" when the community server provided it).
+
 ## 0.4
 
 - **No more prompts when opening an app**: tapping a search result (or a favourite or recent) opens the product page right away, and the versions load in the background from the version server. The "Load versions" alert is gone.

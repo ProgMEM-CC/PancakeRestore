@@ -37,7 +37,7 @@ struct DowngradeView: View {
                 }
 
                 Section {
-                    Picker {
+                    Picker(selection: $model.region) {
                         ForEach(StoreRegion.all) { region in
                             Text(region.name).tag(region.code)
                         }
@@ -128,7 +128,7 @@ struct DowngradeView: View {
         }
 
         if !model.recents.isEmpty {
-            Section("Recent") {
+            Section {
                 ForEach(model.recents) { app in
                     resultRow(app)
                 }
@@ -228,6 +228,14 @@ struct AppDetailView: View {
         .toolbar {
             if let summary = model.selected {
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    if let link = shareLink(summary) {
+                        ShareLink(item: link) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         model.toggleFavourite(summary)
                     } label: {
@@ -241,6 +249,13 @@ struct AppDetailView: View {
                 }
             }
         }
+    }
+
+    // The App Store's share button: shares the app's store page.
+    private func shareLink(_ summary: AppSummary) -> URL? {
+        if let store = model.productInfo?.storeURL { return store }
+        guard summary.id != 0 else { return nil }
+        return URL(string: "https://apps.apple.com/app/id\(summary.id)")
     }
 
     @ViewBuilder
@@ -327,6 +342,7 @@ struct AppDetailView: View {
         }
         .background(Color(.systemBackground))
         .readableWidth(background: Color(.systemBackground))
+        .refreshable { await model.refreshCurrentApp() }
         .navigationTitle(summary.title)
         .alert("Install failed", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -476,7 +492,7 @@ struct AppDetailView: View {
         }
     }
 
-    private var whatsNewVersion: String {
+    private var whatsNewVersion: String? {
         if let version = model.productInfo?.currentVersion, !version.isEmpty {
             return "Version \(version)"
         }
@@ -486,22 +502,23 @@ struct AppDetailView: View {
         return nil
     }
 
-    // "View More Versions": the door to the downgrade list. It only appears
-    // once the Apple ID owns the app and the versions are ready; until then
-    // it shows what's happening instead.
+    // "View More Versions": the door to the downgrade list. It appears as
+    // soon as a version list exists — the community server fills it in
+    // seconds, even before Apple's official list has answered — and every
+    // release inside gets its own download button.
     @ViewBuilder
     private func versionHistoryLink(_ summary: AppSummary) -> some View {
-        if let error = model.searchError {
+        if let error = model.searchError, model.versionIDs.isEmpty {
             Text("Versions couldn't load: \(error)")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        } else if case .needed(let free)? = model.licenceState {
+        } else if case .needed(let free)? = model.licenceState, model.versionIDs.isEmpty {
             Text(free
                  ? "Older versions appear here after you tap GET."
                  : "Older versions can't be listed for paid apps this Apple ID doesn't own.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        } else if model.loadingVersions || model.licenceState == nil {
+        } else if model.loadingVersions, model.versionIDs.isEmpty {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
@@ -584,6 +601,9 @@ struct AppDetailView: View {
     private func infoRows(_ info: AppDetails) -> [(label: String, value: String)] {
         var rows: [(String, String)] = []
         if !info.sizeText.isEmpty { rows.append(("Size", info.sizeText)) }
+        if let date = info.currentVersionDate {
+            rows.append(("Updated", date.formatted(date: .abbreviated, time: .omitted)))
+        }
         if !info.category.isEmpty { rows.append(("Category", info.category)) }
         if !info.minimumOS.isEmpty { rows.append(("Compatibility", "iOS \(info.minimumOS) or later")) }
         if !info.ageRating.isEmpty { rows.append(("Age Rating", info.ageRating)) }
@@ -699,10 +719,10 @@ struct VersionHistoryView: View {
                                 .alignmentGuide(.listRowSeparatorLeading) { _ in 16 }
                         }
                     } header: {
-                        Text("\(model.versionIDs.count) versions")
+                        Text("\(model.versionIDs.count) versions" + (model.versionsFromCommunity ? " · version server" : ""))
                     } footer: {
                         if !versionFilter.isEmpty {
-                            Text("Only versions whose numbers have loaded can be found. Scroll to load more, or reopen the app from the version server.")
+                            Text("Only loaded versions can be found. Pull down on the app page to refresh, or enter a version ID below.")
                         }
                     }
                 } else if model.loadingVersions {
@@ -796,5 +816,19 @@ struct VersionHistoryView: View {
             }
         }
         .padding(.vertical, 2)
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = id
+            } label: {
+                Label("Copy Version ID", systemImage: "number")
+            }
+            if let display = model.details[id]?.displayVersion, !display.isEmpty {
+                Button {
+                    UIPasteboard.general.string = display
+                } label: {
+                    Label("Copy Version Number", systemImage: "doc.on.doc")
+                }
+            }
+        }
     }
 }

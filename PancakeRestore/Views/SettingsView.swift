@@ -47,6 +47,21 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker(selection: $model.versionServer) {
+                        ForEach(VersionServer.allCases) { server in
+                            Text(server.label).tag(server)
+                        }
+                    } label: {
+                        Label("Default version server", systemImage: "list.bullet.rectangle.portrait")
+                    }
+                    .pickerStyle(.navigationLink)
+                } header: {
+                    Text("Versions")
+                } footer: {
+                    Text(model.versionServer.footer + " Applies the next time you open an app.")
+                }
+
+                Section {
                     TextField("Manifest service", text: $server.manifestService)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -68,11 +83,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button("Clear version cache", role: .destructive) { model.clearVersionCache() }
                     Button("Remove keychain file", role: .destructive) { confirmKeychainReset = true }
                 } header: {
                     Text("Troubleshooting")
                 } footer: {
-                    Text("If sign-in keeps failing with “keychain file could not be decrypted”, the encrypted sign-in data is damaged, for example after restoring a backup. Removing it signs you out; sign in again afterwards.")
+                    Text("Use Clear version cache when version dates look wrong; they refill from the servers as you scroll. If sign-in keeps failing with “keychain file could not be decrypted”, the encrypted sign-in data is damaged, for example after restoring a backup. Removing it signs you out; sign in again afterwards.")
                 }
 
                 Section("About") {

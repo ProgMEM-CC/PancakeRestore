@@ -13,6 +13,34 @@ enum LicenceState: Equatable {
     case needed(free: Bool)
 }
 
+// Which server builds the version selector's list. The community server
+// answers almost instantly, so it is contacted before Apple's slower official
+// list; Apple's list is authoritative and also performs the licence check.
+enum VersionServer: String, CaseIterable, Identifiable {
+    case automatic, community, apple
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .automatic: "Automatic (recommended)"
+        case .community: "Community server"
+        case .apple: "Apple (official)"
+        }
+    }
+
+    var footer: String {
+        switch self {
+        case .automatic:
+            return "The fast community version server fills the version list first, then Apple's official list confirms it and checks the licence."
+        case .community:
+            return "Only the fast community version server lists versions. Apple is contacted when a download starts, which is where the licence is checked."
+        case .apple:
+            return "Only Apple's official version list. Slower to load, but always authoritative."
+        }
+    }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var tab = AppTab.downgrade
@@ -74,6 +102,16 @@ final class AppModel: ObservableObject {
             pushDownloaderSettings()
         }
     }
+    // Which server lists an app's versions. Applies the next time an app is
+    // opened; a change here never interrupts an app page already on screen.
+    @Published var versionServer = VersionServer(rawValue: UserDefaults.standard.string(forKey: "versionServer") ?? "") ?? .automatic {
+        didSet {
+            UserDefaults.standard.set(versionServer.rawValue, forKey: "versionServer")
+        }
+    }
+    // True while the version selector's list came from the community server,
+    // so the history view can say where its numbers and dates came from.
+    @Published var versionsFromCommunity = false
     @Published var keychainCorrupt = false
 
     private let core = StoreCore.shared
@@ -211,25 +249,55 @@ final class AppModel: ObservableObject {
         details = [:]
         checkedDetails = []
         productInfo = nil
+        openedSource = source
+        licenceState = nil
+        licenceError = nil
+        versionsFromCommunity = false
         defer { loadingVersions = false }
         Task { await loadProductInfo(summary) }
 
+        // The community version server answers almost instantly, so it is
+        // always contacted before Apple's slower official list: its history
+        // fills the version selector straight away.
+        var quick: [VersionDetails] = []
+        if versionServer != .apple, summary.id != 0 {
+            do {
+                quick = try await QuickHistory.fetch(appID: summary.id)
+            } catch {
+                ConsoleLog.shared.add(.warn, "Version server unavailable, loading from Apple instead: \(error.localizedDescription)")
+            }
+        }
+        if !quick.isEmpty {
+            applyQuickHistory(quick, summary: summary)
+            if versionServer == .community {
+                // Community-only mode skips Apple's slower list entirely; the
+                // licence is checked when a download starts instead.
+                licenceState = .owned
+                pumpDetails()
+                return
+            }
+        }
+
+        // Apple's official list: the authoritative order, the true latest
+        // version and the licence check, all in one slower call.
         do {
-            openedSource = source
-            licenceState = nil
-            licenceError = nil
             let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
             let list = try await fetchVersions(request)
             app = list.app
             latestVersionID = list.latest
             versionIDs = list.versions.reversed()
             details = versionCache.load(appID: list.app.id)
+            var filled = 0
+            for entry in quick where details[entry.versionId] == nil {
+                details[entry.versionId] = entry
+                filled += 1
+            }
+            versionCache.store(details, appID: list.app.id)
             let cached = versionIDs.filter { details[$0] != nil }.count
-            ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device")
+            ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device" + (filled > 0 ? ", \(filled) filled in by the version server" : ""))
             // The Apple ID can see the version list, so it owns the app: the
             // App Store calls this "purchased". Downgrade options stay on.
             licenceState = .owned
-            if source == .server { await loadQuickHistory(appID: list.app.id) }
             pumpDetails()
         } catch let error as CoreError where error.kind == "licenseRequired" {
             // The Apple ID never got this app. Instead of an error, show the
@@ -237,8 +305,51 @@ final class AppModel: ObservableObject {
             licenceState = .needed(free: summary.isFreeApp)
             ConsoleLog.shared.add(.warn, "\(summary.title): this Apple ID has no licence for it yet; tap GET to get it (free apps only)")
         } catch {
-            searchError = error.localizedDescription
+            // The version selector may already be showing the community
+            // server's list, so only report an error when nothing is shown.
+            if versionIDs.isEmpty {
+                searchError = error.localizedDescription
+            } else {
+                ConsoleLog.shared.add(.warn, "Apple's official list failed: \(error.localizedDescription)")
+            }
         }
+    }
+
+    // Applies the community server's history to the version selector at once,
+    // so the list is ready before Apple's slower official call has answered.
+    private func applyQuickHistory(_ entries: [VersionDetails], summary: AppSummary) {
+        var seen = Set<String>()
+        let sorted = entries
+            .filter { seen.insert($0.versionId).inserted }
+            .sorted { lhs, rhs in
+                switch (lhs.date, rhs.date) {
+                case let (left?, right?) where left != right: return left > right
+                case (.some, .none): return true
+                case (.none, .some): return false
+                default: return false
+                }
+            }
+        // Versions already known on this device stay listed even when the
+        // community server doesn't mention them.
+        var merged = sorted
+        let known = versionCache.load(appID: summary.id)
+        for (id, info) in known where merged.first(where: { $0.versionId == id }) == nil {
+            merged.append(info)
+        }
+        details = [:]
+        for entry in merged { details[entry.versionId] = entry }
+        versionIDs = merged.map(\.versionId)
+        latestVersionID = versionIDs.first ?? ""
+        app = StoreApp(
+            id: summary.id,
+            bundleId: summary.bundleId,
+            name: summary.title,
+            version: sorted.first?.displayVersion ?? "",
+            price: 0)
+        versionsFromCommunity = true
+        loadingVersions = false
+        versionCache.store(details, appID: summary.id)
+        ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions from the version server, ready")
     }
 
     // Fills the product page from Apple's public lookup. Works without a
@@ -333,6 +444,7 @@ final class AppModel: ObservableObject {
         acquiringLicence = false
         productInfo = nil
         productInfoToken = UUID()
+        versionsFromCommunity = false
     }
 
     func clearSearch() {
@@ -403,18 +515,36 @@ final class AppModel: ObservableObject {
         detailsToken = UUID()
     }
 
-    private func loadQuickHistory(appID: Int64) async {
-        do {
-            let entries = try await QuickHistory.fetch(appID: appID)
+    // Pull-to-refresh on the product page: fills in anything new without
+    // blanking the page the way reopening would.
+    func refreshCurrentApp() async {
+        guard let summary = selected, downloading == nil else { return }
+        Task { await loadProductInfo(summary) }
+        if versionIDs.isEmpty {
+            await open(summary, source: openedSource)
+            return
+        }
+        if versionServer != .apple, summary.id != 0,
+           let entries = try? await QuickHistory.fetch(appID: summary.id) {
             var added = 0
-            for entry in entries where details[entry.versionId] == nil && versionIDs.contains(entry.versionId) {
+            for entry in entries where details[entry.versionId] == nil {
                 details[entry.versionId] = entry
                 added += 1
             }
-            versionCache.store(details, appID: appID)
-            ConsoleLog.shared.add("Version server: filled in \(added) versions")
-        } catch {
-            ConsoleLog.shared.add(.warn, "Version server unavailable, loading from Apple instead: \(error.localizedDescription)")
+            if added > 0 {
+                versionCache.store(details, appID: summary.id)
+                ConsoleLog.shared.add("Version server: filled in \(added) more versions for \(summary.title)")
+            }
+        }
+        pumpDetails()
+    }
+
+    func clearVersionCache() {
+        versionCache.clear()
+        details = [:]
+        checkedDetails = []
+        if !versionIDs.isEmpty {
+            ConsoleLog.shared.add("Cleared the version cache; dates refill as you scroll")
         }
     }
 

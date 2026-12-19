@@ -111,6 +111,12 @@ struct VersionCache: Sendable {
         guard let data = try? JSONEncoder().encode(details) else { return }
         try? data.write(to: directory.appending(path: "\(appID).json"), options: .atomic)
     }
+
+    // Offered in Settings › Troubleshooting: drops every remembered version
+    // date so they refill from the servers.
+    func clear() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 }
 
 enum QuickHistory {
