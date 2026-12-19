@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7
+
+- **The Games and Apps charts load in every region again.** Apple switched off the old games chart feeds (they answer HTTP 400 in every storefront now), which left the Games tab saying charts aren't available. The charts now come from Apple's genre-filtered all-apps feeds (Games, genre 6014), which still work everywhere, with Apple's marketing feeds as a fallback for the Apps tab.
+- **The GET button shows up instantly on an app's page.** The page used to show a loading pill until Apple's slow licence check answered, which took seconds. The button now follows the App Store: GET appears at once (or the price for paid apps), the licence check runs in the background, and the button upgrades itself to the cloud icon only when the Apple ID is known to own the app. Installed apps show OPEN right away.
+- **Fixed the cloud icon showing for apps that aren't purchased**: in Community-server mode every app's page claimed the Apple ID owned it. It now shows GET, and tapping GET acquires the licence (or reuses it) and starts the newest version's download immediately.
+- **Fixed sign-in hanging on "Waiting for Apple…"**: a watchdog now cancels a sign-in that stops reporting progress for 90 seconds and explains what to do, instead of spinning forever. Anything already downloaded is kept, so the retry picks up where it stopped.
+- **Removed Apple Arcade.** The store front is Today, Games, Apps and Search, like the real App Store without Arcade.
+- **Fixed the Today cards' clipped titles**: the app name used to be cut off at the card's top edge because the blurred artwork made the card taller than its frame; the artwork now fills exactly the card.
+- **Fixed the Top Charts' rank numbers**: the numbered lists on Games and Apps skipped ranks 2 and 3 (the featured card's neighbours). The list now runs 2, 3, 4… without gaps.
+- **Speed-ups**: Apple's version list starts the moment an app's page opens (it used to wait for the version server first), so the licence check and the version history finish earlier; the version server's timeout is shorter so a slow or dead server no longer delays the page; opening another app cancels the previous app's lookups, so a slow answer can never land on the wrong page.
+
 ## 0.6
 
 - **Tapping an app opens its page; the buttons act.** The old search rows sent every tap — even a tap on GET — into the product page. Now the row itself opens the product page (so the description can be read), and the GET / price / OPEN pill acts exactly like the App Store's: GET acquires the licence (free apps) and downloads the newest version right where you tapped, without opening anything. A spinner pill replaces GET while it works, and the row's own progress ring with a stop square follows the download.

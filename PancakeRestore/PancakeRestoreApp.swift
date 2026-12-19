@@ -45,10 +45,6 @@ struct RootView: View {
                         .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
                         .tag(AppTab.apps)
 
-                    ArcadeView()
-                        .tabItem { Label("Arcade", systemImage: "arcade.stick") }
-                        .tag(AppTab.arcade)
-
                     DowngradeView()
                         .tabItem { Label("Search", systemImage: "magnifyingglass") }
                         .tag(AppTab.downgrade)

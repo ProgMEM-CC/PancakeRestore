@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 enum AppTab: Hashable {
-    case today, games, apps, arcade, downgrade, downloads, console, settings
+    case today, games, apps, downgrade, downloads, console, settings
 }
 
 // The sheet that opens from the profile button in the store's top corner,
@@ -142,6 +142,10 @@ final class AppModel: ObservableObject {
     private let versionCache = VersionCache()
     private var downloadOperation: StoreCore.Operation?
     private var productInfoToken = UUID()
+    // The in-flight Apple version lookup for the app being opened; cancelled
+    // when another app is opened, so a slow answer can never land on the
+    // wrong app's page.
+    private var versionsTask: Task<VersionList, Error>?
 
     static var downloadsDirectory: URL {
         URL.documentsDirectory.appending(path: "IPAs", directoryHint: .isDirectory)
@@ -168,7 +172,30 @@ final class AppModel: ObservableObject {
             DownloadProgressStore.shared.signIn = progress
             DownloadProgressStore.shared.signInSpeed = speed
         }
+
+        // Watchdog: sign-in normally reports its phase and byte counts many
+        // times a second. When nothing changes for 90 seconds the request has
+        // died — usually a stalled connection to Apple — so it is cancelled
+        // and explained, instead of spinning on "waiting" forever.
+        let stalled = FlagBox()
+        let watchdog = Task { [weak store = DownloadProgressStore.shared] in
+            var last = store?.signIn
+            var lastChange = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let store else { return }
+                if store.signIn != last {
+                    last = store.signIn
+                    lastChange = Date()
+                } else if Date().timeIntervalSince(lastChange) > 90, store.signIn.phase != "idle" {
+                    operation.cancel()
+                    stalled.value = true
+                    return
+                }
+            }
+        }
         defer {
+            watchdog.cancel()
             poller.stop()
             signingIn = false
         }
@@ -188,6 +215,10 @@ final class AppModel: ObservableObject {
         } catch let error as CoreError where error.kind == "keychainCorrupt" {
             keychainCorrupt = true
             loginError = error.localizedDescription
+        } catch let error as CoreError where error.kind == "cancelled" {
+            loginError = stalled.value
+                ? "Apple's servers stopped responding during sign-in. Check the connection, then try again — what was already downloaded is kept."
+                : "Cancelled."
         } catch {
             loginError = error.localizedDescription
         }
@@ -259,6 +290,10 @@ final class AppModel: ObservableObject {
             manualApp = summary
             return
         }
+        // A previous app's version lookup must never answer after a newer one
+        // has started, so it is cancelled here as well.
+        versionsTask?.cancel()
+        versionsTask = nil
         stopDetails()
         selected = summary
         recents = AppLibrary.addingRecent(summary, to: recents)
@@ -277,55 +312,73 @@ final class AppModel: ObservableObject {
         defer { loadingVersions = false }
         Task { await loadProductInfo(summary) }
 
-        // The community version server answers almost instantly, so it is
-        // always contacted before Apple's slower official list: its history
-        // fills the version selector straight away.
-        var quick: [VersionDetails] = []
+        let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+
+        // Apple's official list starts right now, at the same time as the
+        // community server below: it is the slower call, and starting it first
+        // means the licence check (owned vs GET) finishes as early as possible.
+        let appleTask: Task<VersionList, Error>? = versionServer == .community
+            ? nil
+            : Task { try await fetchVersions(request) }
+        versionsTask = appleTask
+
+        // The community version server answers almost instantly, so its
+        // history fills the version selector while Apple is still answering.
         if versionServer != .apple, summary.id != 0 {
             do {
-                quick = try await QuickHistory.fetch(appID: summary.id)
+                let quick = try await QuickHistory.fetch(appID: summary.id)
+                guard selected?.id == summary.id else { return }
+                if !quick.isEmpty {
+                    applyQuickHistory(quick, summary: summary)
+                }
             } catch {
                 ConsoleLog.shared.add(.warn, "Version server unavailable, loading from Apple instead: \(error.localizedDescription)")
             }
         }
-        if !quick.isEmpty {
-            applyQuickHistory(quick, summary: summary)
-            if versionServer == .community {
-                // Community-only mode skips Apple's slower list entirely; the
-                // licence is checked when a download starts instead.
-                licenceState = .owned
-                pumpDetails()
-                return
+
+        guard selected?.id == summary.id else { return }
+
+        if versionServer == .community {
+            // Community-only mode skips Apple's slower list entirely; the
+            // licence is checked when a download starts. The button shows GET
+            // like the App Store does for an app that isn't (known to be)
+            // owned — tapping it acquires the licence and downloads.
+            if licenceState == nil {
+                licenceState = .needed(free: summary.isFreeApp)
             }
+            pumpDetails()
+            return
         }
 
-        // Apple's official list: the authoritative order, the true latest
-        // version and the licence check, all in one slower call.
+        guard let appleTask else { return }
         do {
-            let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
-            let list = try await fetchVersions(request)
+            let list = try await appleTask.value
+            guard selected?.id == summary.id else { return }
             app = list.app
             latestVersionID = list.latest
             versionIDs = list.versions.reversed()
+            // Apple's authoritative list replaces the community server's, so
+            // the history header no longer credits the version server.
+            versionsFromCommunity = false
+            // applyQuickHistory already wrote the community server's entries
+            // into the on-device cache, so loading it back brings them along.
             details = versionCache.load(appID: list.app.id)
-            var filled = 0
-            for entry in quick where details[entry.versionId] == nil {
-                details[entry.versionId] = entry
-                filled += 1
-            }
-            versionCache.store(details, appID: list.app.id)
             let cached = versionIDs.filter { details[$0] != nil }.count
-            ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device" + (filled > 0 ? ", \(filled) filled in by the version server" : ""))
+            ConsoleLog.shared.add("\(summary.title): \(versionIDs.count) versions, \(cached) already known on this device")
             // The Apple ID can see the version list, so it owns the app: the
             // App Store calls this "purchased". Downgrade options stay on.
             licenceState = .owned
             pumpDetails()
+        } catch is CancellationError {
+            return
         } catch let error as CoreError where error.kind == "licenseRequired" {
+            guard selected?.id == summary.id else { return }
             // The Apple ID never got this app. Instead of an error, show the
             // App Store's GET button (free apps) so the licence is one tap away.
             licenceState = .needed(free: summary.isFreeApp)
             ConsoleLog.shared.add(.warn, "\(summary.title): this Apple ID has no licence for it yet; tap GET to get it (free apps only)")
         } catch {
+            guard selected?.id == summary.id else { return }
             // The version selector may already be showing the community
             // server's list, so only report an error when nothing is shown.
             if versionIDs.isEmpty {
@@ -334,6 +387,7 @@ final class AppModel: ObservableObject {
                 ConsoleLog.shared.add(.warn, "Apple's official list failed: \(error.localizedDescription)")
             }
         }
+        versionsTask = nil
     }
 
     // Applies the community server's history to the version selector at once,
@@ -420,6 +474,23 @@ final class AppModel: ObservableObject {
             let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
             _ = try await core.call("getLicence", request, as: Empty.self)
             ConsoleLog.shared.add("\(summary.title): licence acquired, loading versions")
+
+            if versionServer == .community {
+                // Apple's list is skipped in this mode, so the newest version
+                // ID comes from the fast server and the download starts right
+                // away — exactly what the store's Get button does.
+                if let latest = await newestQuickVersionID(for: summary) {
+                    if app?.id != summary.id {
+                        app = StoreApp(id: summary.id, bundleId: summary.bundleId, name: summary.title, version: "", price: 0)
+                    }
+                    latestVersionID = latest
+                    await download(versionID: latest)
+                } else {
+                    await open(summary, source: openedSource)
+                }
+                return
+            }
+
             await open(summary, source: openedSource)
             // The App Store's Get button starts downloading the app itself;
             // once the licence is in, the newest version comes down at once.
@@ -434,6 +505,20 @@ final class AppModel: ObservableObject {
         } catch {
             licenceError = error.localizedDescription
         }
+    }
+
+    // The newest version from the fast community server, newest release first.
+    private func newestQuickVersionID(for summary: AppSummary) async -> String? {
+        guard summary.id != 0 else { return nil }
+        let entries = (try? await QuickHistory.fetch(appID: summary.id)) ?? []
+        let sorted = entries.sorted { lhs, rhs in
+            switch (lhs.date, rhs.date) {
+            case let (left?, right?): return left > right
+            case (.some, .none): return true
+            default: return false
+            }
+        }
+        return sorted.first?.versionId
     }
 
     // The GET pill on search results and charts: behaves exactly like the
@@ -469,15 +554,7 @@ final class AppModel: ObservableObject {
         // Apple's official list is the fallback.
         var latest = ""
         if summary.id != 0 {
-            let entries = (try? await QuickHistory.fetch(appID: summary.id)) ?? []
-            let sorted = entries.sorted { lhs, rhs in
-                switch (lhs.date, rhs.date) {
-                case let (left?, right?): return left > right
-                case (.some, .none): return true
-                default: return false
-                }
-            }
-            latest = sorted.first?.versionId ?? ""
+            latest = await newestQuickVersionID(for: summary) ?? ""
         }
         if latest.isEmpty, let list = try? await core.call("listVersions", request, as: VersionList.self) {
             latest = list.latest
@@ -541,6 +618,8 @@ final class AppModel: ObservableObject {
     }
 
     func closeApp() {
+        versionsTask?.cancel()
+        versionsTask = nil
         stopDetails()
         selected = nil
         app = nil
@@ -764,4 +843,9 @@ final class AppModel: ObservableObject {
             sheet = .downloads
         }
     }
+}
+
+// A mutable boolean the sign-in watchdog shares with the sign-in call.
+private final class FlagBox: @unchecked Sendable {
+    var value = false
 }

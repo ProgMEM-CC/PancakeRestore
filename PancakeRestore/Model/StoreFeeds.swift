@@ -25,8 +25,10 @@ struct ChartApp: Identifiable, Hashable, Codable {
     }
 }
 
-// Which chart to show. The slugs are the feed names on itunes.apple.com;
-// games use the Games genre (6014) of the same all-apps feeds.
+// Which chart to show. The old per-kind feeds (topfreegames, toppaidgames)
+// were switched off by Apple — they answer HTTP 400 in every region now — so
+// games load from the all-apps feeds filtered to the Games genre (6014), the
+// same source Apple still serves for the app charts.
 enum ChartKind: String, CaseIterable, Identifiable, Hashable {
     case topFreeApps = "topfreeapplications"
     case topPaidApps = "toppaidapplications"
@@ -59,6 +61,22 @@ enum ChartKind: String, CaseIterable, Identifiable, Hashable {
 
     var isPaid: Bool {
         self == .topPaidApps || self == .topPaidGames
+    }
+
+    // The RSS feed name this chart is built from, plus the genre filter for
+    // the games charts. The games feeds are dead (HTTP 400 everywhere), so
+    // games come from the working all-apps feeds filtered to Games (6014).
+    var feedPath: String {
+        switch self {
+        case .topFreeApps: "topfreeapplications"
+        case .topPaidApps: "toppaidapplications"
+        case .topFreeGames: "topfreeapplications"
+        case .topPaidGames: "toppaidapplications"
+        }
+    }
+
+    var genre: Int? {
+        isGames ? 6014 : nil
     }
 }
 
@@ -108,21 +126,86 @@ final class StoreFeedStore: ObservableObject {
 
     // Fetches one chart. The legacy RSS endpoint answers with feed.entry;
     // when a feed holds a single app the JSON arrives as one object, so the
-    // decoder tries both shapes.
+    // decoder tries both shapes. Apple retired some of these feeds (the
+    // games ones answer HTTP 400 in every region), so a failure falls back
+    // to the genre-filtered all-apps feed and then to Apple's marketing RSS.
     static func fetch(_ kind: ChartKind, region: String) async throws -> [ChartApp] {
-        guard let components = URLComponents(string: "https://itunes.apple.com/\(region.lowercased())/rss/\(kind.rawValue)/limit=30/json") else {
+        var apps = (try? await fetchRSS(kind.feedPath, region: region, limit: 30, genre: kind.genre)) ?? []
+        if apps.isEmpty {
+            ConsoleLog.shared.add(.warn, "The \(kind.title) chart came back empty in \(region); trying the wider feed instead")
+            apps = (try? await fetchRSS(kind.feedPath, region: region, limit: 200, genre: kind.genre)) ?? []
+        }
+        if apps.isEmpty, kind.genre == nil {
+            ConsoleLog.shared.add(.warn, "The \(kind.title) chart feeds are unavailable in \(region); trying Apple's marketing feed instead")
+            apps = (try? await fetchMarketing(kind, region: region, limit: 30)) ?? []
+        }
+        if apps.isEmpty {
+            throw CoreError(kind: "charts", message: "The \(kind.title) chart isn't available in this store right now.")
+        }
+        return apps
+    }
+
+    private static func fetchRSS(_ feed: String, region: String, limit: Int, genre: Int?) async throws -> [ChartApp] {
+        var path = "\(region.lowercased())/rss/\(feed)/limit=\(limit)/json"
+        if let genre {
+            // The genre filter goes after the limit in the feed address.
+            path = "\(region.lowercased())/rss/\(feed)/limit=\(limit)/genre=\(genre)/json"
+        }
+        guard let components = URLComponents(string: "https://itunes.apple.com/\(path)") else {
             throw CoreError(kind: "charts", message: "The chart feed address is broken.")
         }
         guard let url = components.url else {
             throw CoreError(kind: "charts", message: "The chart feed address is broken.")
         }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        request.timeoutInterval = 12
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw CoreError(kind: "charts", message: "The chart feed answered HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0).")
         }
         return parse(data)
+    }
+
+    // Apple's marketing RSS (rss.applemarketingtools.com) still works in every
+    // region, but only lists apps: it is the last-resort source for the two
+    // app charts. It has no bundle ID, so installed detection does its best
+    // with the app ID alone.
+    private static func fetchMarketing(_ kind: ChartKind, region: String, limit: Int) async throws -> [ChartApp] {
+        let chart = kind.isPaid ? "top-paid" : "top-free"
+        guard let url = URL(string: "https://rss.applemarketingtools.com/api/v2/\(region.lowercased())/apps/\(chart)/\(limit)/apps.json") else {
+            throw CoreError(kind: "charts", message: "The chart feed address is broken.")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 12
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw CoreError(kind: "charts", message: "The chart feed answered HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0).")
+        }
+        struct Envelope: Decodable {
+            var feed: Feed
+        }
+        struct Feed: Decodable {
+            var results: [Item]
+        }
+        struct Item: Decodable {
+            var id: Int64
+            var name: String
+            var artistName: String?
+            var artworkUrl100: String?
+        }
+        let envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        return envelope.feed.results.compactMap { item in
+            let artwork = (item.artworkUrl100 ?? "").replacingOccurrences(of: "100x100bb", with: "512x512bb")
+            return ChartApp(
+                id: item.id,
+                bundleId: "",
+                name: item.name,
+                developer: item.artistName ?? "",
+                artworkURL: URL(string: artwork),
+                price: kind.isPaid ? "" : "Get",
+                category: ""
+            )
+        }
     }
 
     private static func parse(_ data: Data) -> [ChartApp] {

@@ -270,18 +270,23 @@ struct StoreCard: View {
 
     @ViewBuilder
     private var artwork: some View {
-        if let url = app?.artworkURL {
-            AsyncImage(url: url) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 1.5, opaque: true)
-            } placeholder: {
-                Color(.systemGray4)
-            }
-        } else {
-            Color(.systemGray4)
-        }
+        // The card must keep its fixed height: the blurred icon alone would
+        // inflate the stack past 300 points (its square artwork is taller
+        // than the card on a phone), and the title pinned to the top of the
+        // taller stack would be clipped — the App Store never clips its cards.
+        // A clear base takes no intrinsic size, and the image only fills it.
+        Color.clear
+            .overlay(
+                AsyncImage(url: app?.artworkURL) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 1.5, opaque: true)
+                } placeholder: {
+                    Color(.systemGray4)
+                }
+            )
+            .clipped()
     }
 }
 
@@ -378,7 +383,9 @@ struct ChartListView: View {
                             StoreCard(app: first.summary)
                             StoreCardFooter(app: first.summary)
                         }
-                        chartCard(kinds.0, apps: free.dropFirst(3).prefix(20).enumerated().map { ($0.offset + 1, $0.element) })
+                        // Rank 1 is the featured card above, so the numbered
+                        // list starts at rank 2 — the store never skips ranks.
+                        chartCard(kinds.0, apps: free.enumerated().dropFirst(1).prefix(20).map { (rank: $0.offset + 1, app: $0.element) })
                         if let paid = feeds.charts[kinds.1], !paid.isEmpty {
                             chartCard(kinds.1, apps: paid.prefix(15).enumerated().map { ($0.offset + 1, $0.element) })
                         }
@@ -533,94 +540,5 @@ struct ChartRow: View {
         .storeContextMenu(app.summary, isFavourite: model.isFavourite(app.summary)) {
             model.toggleFavourite(app.summary)
         }
-    }
-}
-
-// MARK: - Arcade
-
-// The Arcade page keeps the App Store's third tab alive: a bold hero banner
-// and a grid of games whose every version can be brought back.
-@MainActor
-struct ArcadeView: View {
-    @EnvironmentObject private var model: AppModel
-    @ObservedObject private var feeds = StoreFeedStore.shared
-
-    var body: some View {
-        StorefrontShell {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    hero
-
-                    if let games = feeds.charts[.topFreeGames], !games.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("ARCADE CLASSICS, FREE")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 14)], spacing: 16) {
-                                ForEach(games.prefix(18)) { game in
-                                    MiniAppCard(app: game.summary)
-                                }
-                            }
-                        }
-                    } else if feeds.failed.contains(.topFreeGames) {
-                        VStack(spacing: 10) {
-                            Text("Games couldn't load")
-                                .font(.subheadline.weight(.semibold))
-                            Button("Try Again") {
-                                Task { await feeds.load(.topFreeGames, region: model.region, force: true) }
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.blue)
-                            .buttonStyle(.plain)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 30)
-                    }
-
-                    Text("PancakeRestore edition — not Apple Arcade. Every game here can be opened, downgraded and installed again, version by version.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 20)
-
-                    MadeByFooter()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-            }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .readableWidth(background: Color(.systemGroupedBackground))
-            .navigationTitle("Arcade")
-            .navigationBarTitleDisplayMode(.large)
-            .task(id: model.region) {
-                await feeds.load(.topFreeGames, region: model.region)
-            }
-            .refreshable {
-                await feeds.load(.topFreeGames, region: model.region, force: true)
-            }
-        }
-    }
-
-    private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [Color(red: 0.98, green: 0.29, blue: 0.35), Color(red: 0.87, green: 0.15, blue: 0.31), Color(red: 0.55, green: 0.08, blue: 0.45)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("PLAY IT AGAIN")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.9))
-                Text("Games worth a second run")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.white)
-                Text("Popular games from the charts, ready to restore — even versions the store stopped listing.")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.92))
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(18)
-        }
-        .frame(height: 210)
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

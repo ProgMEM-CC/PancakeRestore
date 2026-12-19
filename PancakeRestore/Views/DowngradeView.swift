@@ -457,44 +457,39 @@ struct AppDetailView: View {
         return summary.developer.isEmpty ? summary.bundleId : summary.developer
     }
 
-    // The header pill, following the App Store exactly: GET acquires the
-    // licence and downloads the newest version, the cloud icon downloads for
-    // owned apps, OPEN brings an installed app forward, INSTALL offers the
-    // finished IPA, and the ring with a stop square replaces the button while
-    // the download runs.
+    // The header pill, following the App Store exactly: GET shows up right
+    // away (the licence check runs in the background and upgrades it to the
+    // cloud icon when the Apple ID turns out to own the app), the cloud icon
+    // downloads for owned apps, OPEN brings an installed app forward, INSTALL
+    // offers the finished IPA, and the ring with a stop square replaces the
+    // button while the download runs.
     @ViewBuilder
     private func headerButton(_ summary: AppSummary) -> some View {
         if model.downloading != nil {
             HeaderDownloadRing { model.cancelDownload() }
-        } else if let package = model.lastDownload {
+        } else if let package = model.lastDownload, package.bundleId == summary.bundleId {
             StorePillButton(title: "INSTALL", systemImage: "arrow.down.app") {
                 install(package)
             }
+        } else if installed {
+            StorePillButton(title: "OPEN", filled: false) {
+                InstalledApps.openApp(summary.bundleId)
+            }
+        } else if model.acquiringLicence {
+            StorePillProgress()
+        } else if summary.isFreeApp {
+            StorePillButton(title: "GET") {
+                Task { await model.getLicence() }
+            }
         } else {
-            switch model.licenceState {
-            case .owned?:
-                if installed {
-                    StorePillButton(title: "OPEN", filled: false) {
-                        InstalledApps.openApp(summary.bundleId)
-                    }
-                } else {
-                    CloudDownloadButton { Task { await model.downloadLatest() } }
+            // Paid apps are never bought; the price button explains why.
+            if case .owned? = model.licenceState {
+                CloudDownloadButton { Task { await model.downloadLatest() } }
+            } else {
+                let price = model.productInfo?.price ?? summary.price
+                StorePillButton(title: price.isEmpty ? "PAID" : price) {
+                    model.licenceError = paidMessage
                 }
-            case .needed(let free)?:
-                if model.acquiringLicence {
-                    StorePillProgress()
-                } else if free {
-                    StorePillButton(title: "GET") {
-                        Task { await model.getLicence() }
-                    }
-                } else {
-                    let price = model.productInfo?.price ?? summary.price
-                    StorePillButton(title: price.isEmpty ? "PAID" : price) {
-                        model.licenceError = paidMessage
-                    }
-                }
-            case nil:
-                StorePillProgress()
             }
         }
     }
@@ -502,6 +497,11 @@ struct AppDetailView: View {
     private func headerHint(_ summary: AppSummary) -> String {
         switch model.licenceState {
         case .needed(true)?:
+            if model.versionServer == .community {
+                // Community mode skips Apple's licence check, so ownership is
+                // unknown here; the button behaves the same either way.
+                return "Tap GET to download the newest version of \(summary.title). View More Versions lists every older release."
+            }
             return "This Apple ID has never downloaded \(summary.title). Tap GET to get it, like the App Store's Get button, and the newest version downloads right away."
         case .needed(false)?:
             return paidMessage

@@ -123,7 +123,10 @@ enum QuickHistory {
     static func fetch(appID: Int64) async throws -> [VersionDetails] {
         guard let url = URL(string: "https://apis.bilin.eu.org/history/\(appID)") else { return [] }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        // The community server normally answers in well under a second; a
+        // long timeout here would hold the product page hostage when the
+        // service is down, so the wait stays short and Apple takes over.
+        request.timeoutInterval = 8
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw CoreError(kind: "quickHistory", message: "The history service answered HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0).")
