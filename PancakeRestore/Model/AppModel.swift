@@ -2,7 +2,16 @@ import Foundation
 import UIKit
 
 enum AppTab: Hashable {
-    case downgrade, downloads, console, settings
+    case today, games, apps, arcade, downgrade, downloads, console, settings
+}
+
+// The sheet that opens from the profile button in the store's top corner,
+// like the App Store's account page: downloads, console and settings live
+// here instead of taking up tab bar slots.
+enum StoreSheet: String, Identifiable, Hashable {
+    case account, downloads, console, settings
+
+    var id: String { rawValue }
 }
 
 // App Store style licence handling: after opening an app, this tells whether
@@ -43,9 +52,20 @@ enum VersionServer: String, CaseIterable, Identifiable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var tab = AppTab.downgrade
+    @Published var tab = AppTab.today
     @Published var downloadsRevision = 0
     @Published var importError: String?
+    // The sheet opened from the profile button (or after an import lands).
+    @Published var sheet: StoreSheet?
+    // The app whose GET pill is working right now, so the row shows a
+    // spinner in place of the button.
+    @Published var directWorking: Int64?
+    // One message shown by the root alert: direct GET problems and install
+    // failures that happen outside any single page.
+    @Published var storeAlert: String?
+    // Apps by the same developer as the opened app, for the product page's
+    // "More by …" carousel.
+    @Published var moreByDeveloper: [AppSummary] = []
 
     @Published var account: Account?
     @Published var checkedAccount = false
@@ -253,6 +273,7 @@ final class AppModel: ObservableObject {
         licenceState = nil
         licenceError = nil
         versionsFromCommunity = false
+        moreByDeveloper = []
         defer { loadingVersions = false }
         Task { await loadProductInfo(summary) }
 
@@ -365,6 +386,22 @@ final class AppModel: ObservableObject {
             : await AppDirectory.details(bundleID: summary.bundleId, region: region)
         guard productInfoToken == token, selected?.id == summary.id else { return }
         productInfo = info
+        await loadMoreByDeveloper(info, summary: summary)
+    }
+
+    // "More by …": other apps from the same developer, found with Apple's
+    // public search and kept only when the developer name matches exactly.
+    private func loadMoreByDeveloper(_ info: AppDetails, summary: AppSummary) async {
+        let developer = info.developer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !developer.isEmpty, developer.count <= 60 else { return }
+        let results = (try? await AppDirectory.search(developer, region: region, platform: platform)) ?? []
+        guard selected?.id == summary.id else { return }
+        moreByDeveloper = results.filter { app in
+            app.id != summary.id
+                && app.developer.caseInsensitiveCompare(developer) == .orderedSame
+        }
+        .prefix(10)
+        .map { $0 }
     }
 
     private func fetchVersions(_ request: AppQuery) async throws -> VersionList {
@@ -397,6 +434,80 @@ final class AppModel: ObservableObject {
         } catch {
             licenceError = error.localizedDescription
         }
+    }
+
+    // The GET pill on search results and charts: behaves exactly like the
+    // App Store's Get button. It never opens a page — it gets the licence
+    // (free apps) and brings the newest version down right away, with the
+    // progress ring appearing on the row that started it.
+    func getDirect(_ summary: AppSummary) async {
+        guard downloading == nil, directWorking == nil else { return }
+        directWorking = summary.id
+        defer { directWorking = nil }
+        let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
+
+        do {
+            _ = try await core.call("getLicence", request, as: Empty.self)
+            ConsoleLog.shared.add("\(summary.title): licence acquired")
+        } catch let error as CoreError {
+            switch error.kind {
+            case "passwordTokenExpired":
+                storeAlert = "Apple ended your session. Sign in again, then tap GET."
+                account = nil
+            case "licenseRequired":
+                storeAlert = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
+            default:
+                storeAlert = error.errorDescription ?? error.localizedDescription
+            }
+            return
+        } catch {
+            storeAlert = error.localizedDescription
+            return
+        }
+
+        // The newest version ID: the fast community server answers first,
+        // Apple's official list is the fallback.
+        var latest = ""
+        if summary.id != 0 {
+            let entries = (try? await QuickHistory.fetch(appID: summary.id)) ?? []
+            let sorted = entries.sorted { lhs, rhs in
+                switch (lhs.date, rhs.date) {
+                case let (left?, right?): return left > right
+                case (.some, .none): return true
+                default: return false
+                }
+            }
+            latest = sorted.first?.versionId ?? ""
+        }
+        if latest.isEmpty, let list = try? await core.call("listVersions", request, as: VersionList.self) {
+            latest = list.latest
+            if app?.id != summary.id {
+                app = list.app
+                versionIDs = list.versions.reversed()
+                details = versionCache.load(appID: list.app.id)
+                latestVersionID = list.latest
+            }
+        }
+        guard !latest.isEmpty else {
+            storeAlert = "Couldn't find the newest version of \(summary.title). Open the app's page and pick a version."
+            return
+        }
+
+        // Another page opened while the licence was being fetched: don't
+        // hijack its version list, just tell the user the licence is ready.
+        guard selected == nil || selected?.id == summary.id else {
+            storeAlert = "\(summary.title)'s licence is ready. Open the app's page and pick a version."
+            return
+        }
+        if app?.id != summary.id {
+            app = StoreApp(id: summary.id, bundleId: summary.bundleId, name: summary.title, version: "", price: 0)
+            versionIDs = []
+            details = [:]
+            latestVersionID = latest
+        }
+        recents = AppLibrary.addingRecent(summary, to: recents)
+        ConsoleLog.shared.add("\(summary.title): downloading the newest version, straight from GET")
+        await download(versionID: latest)
     }
 
     func downloadManually(_ summary: AppSummary, versionID: String) async {
@@ -445,6 +556,7 @@ final class AppModel: ObservableObject {
         productInfo = nil
         productInfoToken = UUID()
         versionsFromCommunity = false
+        moreByDeveloper = []
     }
 
     func clearSearch() {
@@ -629,7 +741,7 @@ final class AppModel: ObservableObject {
         do {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             if url.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
-                tab = .downloads
+                sheet = .downloads
                 return
             }
             let name = url.deletingPathExtension().lastPathComponent
@@ -646,10 +758,10 @@ final class AppModel: ObservableObject {
             }
             ConsoleLog.shared.add("Added \(target.lastPathComponent) to Downloads")
             downloadsRevision += 1
-            tab = .downloads
+            sheet = .downloads
         } catch {
             importError = "Couldn't add that IPA: \(error.localizedDescription)"
-            tab = .downloads
+            sheet = .downloads
         }
     }
 }

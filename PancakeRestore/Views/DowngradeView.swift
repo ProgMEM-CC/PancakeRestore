@@ -7,23 +7,11 @@ import SwiftUI
 @MainActor
 struct DowngradeView: View {
     @EnvironmentObject private var model: AppModel
-    @ObservedObject private var updates = UpdateChecker.shared
+    @ObservedObject private var feeds = StoreFeedStore.shared
 
     var body: some View {
         NavigationStack {
             List {
-                if updates.showBanner, let release = updates.available {
-                    Section {
-                        Link(destination: release.htmlURL) {
-                            Label("PancakeRestore \(release.version) is available", systemImage: "arrow.down.circle")
-                        }
-                        Button("Not now") { updates.dismiss() }
-                    } footer: {
-                        Text("You have \(UpdateChecker.currentVersion). If you added the PancakeRestore source to AltStore or SideStore, update from there.")
-                    }
-                    .listRowSeparator(.hidden)
-                }
-
                 Section {
                     SearchField(
                         text: $model.query,
@@ -76,6 +64,7 @@ struct DowngradeView: View {
                             }
                         }
                     } else {
+                        trendingSection
                         librarySections
                     }
                 }
@@ -100,13 +89,56 @@ struct DowngradeView: View {
                     Task { await model.submitQuery() }
                 }
             }
+            .task(id: model.region) {
+                await feeds.load(.topFreeApps, region: model.region)
+            }
             .navigationTitle("Search")
+            .toolbar {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    StoreTrailingItems()
+                }
+            }
         }
     }
 
-    // A search result row, App Store style: icon, name, developer and a GET
-    // (or OPEN for installed apps, or a price) pill on the right. Tapping the
-    // row opens the product page; the pill follows the App Store's shortcut.
+    // Trending searches, straight from the region's Top Free chart: the
+    // chips fill the field and search, like the App Store's suggestions.
+    @ViewBuilder
+    private var trendingSection: some View {
+        let trending = feeds.charts[.topFreeApps]?.prefix(8).map(\.summary) ?? []
+        if !trending.isEmpty {
+            Section("Trending Searches") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(trending) { app in
+                            Button {
+                                model.query = app.title
+                                Task { await model.submitQuery() }
+                            } label: {
+                                Text(app.title)
+                                    .font(.subheadline)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(Color(.systemGray5)))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.primary)
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    // A search result row, App Store style: icon, name, developer and an
+    // action pill on the right. Tapping the row opens the product page so
+    // the description can be read; the pill acts on its own — GET downloads
+    // the newest version right away, OPEN brings an installed app forward,
+    // and a price explains that paid apps are never bought.
     private func resultRow(_ app: AppSummary) -> some View {
         ResultRow(app: app)
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -154,14 +186,13 @@ struct DowngradeView: View {
     }
 }
 
-// One search result row. The pill checks whether the app is installed on this
-// device: installed apps show OPEN (and open it), everything else shows GET
-// and opens the product page, like the App Store's search list.
+// One search result row. The row itself opens the product page; the pill
+// (GET / price / OPEN / INSTALL / progress ring) acts without navigating,
+// exactly like the App Store's search list.
 @MainActor
 private struct ResultRow: View {
     var app: AppSummary
     @EnvironmentObject private var model: AppModel
-    @State private var installed = false
 
     var body: some View {
         Button {
@@ -180,21 +211,14 @@ private struct ResultRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if installed {
-                    StorePillButton(title: "OPEN", filled: false) {
-                        InstalledApps.openApp(app.bundleId)
-                    }
-                } else {
-                    StorePillButton(title: app.isFreeApp ? "GET" : (app.price.isEmpty ? "GET" : app.price)) {
-                        model.choose(app)
-                    }
-                }
+                StoreActionPill(app: app)
             }
             .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .task(id: app.id) {
-            installed = InstalledApps.isInstalled(app.bundleId)
+        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
+            model.toggleFavourite(app)
         }
     }
 }
@@ -210,6 +234,7 @@ struct AppDetailView: View {
     @State private var descriptionExpanded = false
     @State private var whatsNewExpanded = false
     @State private var installed = false
+    @State private var screenshotIndex: Int?
 
     private let paidMessage = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
 
@@ -262,6 +287,12 @@ struct AppDetailView: View {
     private func detail(_ summary: AppSummary) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Text("Preview")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+
                 header(summary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -291,8 +322,10 @@ struct AppDetailView: View {
                 }
 
                 if let info = model.productInfo, !info.screenshots.isEmpty {
-                    ScreenshotCarousel(screenshots: info.screenshots, compact: UIDevice.current.userInterfaceIdiom == .pad)
-                        .padding(.vertical, 10)
+                    ScreenshotCarousel(screenshots: info.screenshots, compact: UIDevice.current.userInterfaceIdiom == .pad) { index in
+                        screenshotIndex = index
+                    }
+                    .padding(.vertical, 10)
                     AppStoreDivider()
                 }
 
@@ -311,6 +344,13 @@ struct AppDetailView: View {
 
                 if let info = model.productInfo, let rating = info.rating {
                     ratingsSection(info, rating: rating)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    AppStoreDivider()
+                }
+
+                if !model.moreByDeveloper.isEmpty {
+                    moreByDeveloperSection
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                     AppStoreDivider()
@@ -353,6 +393,33 @@ struct AppDetailView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.licenceError ?? "")
+        }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { screenshotIndex != nil },
+                set: { if !$0 { screenshotIndex = nil } }
+            )
+        ) {
+            ScreenshotViewer(
+                screenshots: model.productInfo?.screenshots ?? [],
+                startIndex: screenshotIndex ?? 0)
+        }
+    }
+
+    // "More by …": the developer's other apps, the way the App Store shows
+    // them under the ratings. Each card opens that app's product page.
+    @ViewBuilder
+    private var moreByDeveloperSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            StoreSectionTitle(
+                title: "More by \(model.productInfo?.developer.isEmpty == false ? model.productInfo!.developer : "This Developer")")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(model.moreByDeveloper) { app in
+                        MiniAppCard(app: app)
+                    }
+                }
+            }
         }
     }
 

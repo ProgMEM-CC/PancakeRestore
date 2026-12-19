@@ -1,5 +1,7 @@
 import SwiftUI
 
+// The console, pushed from the account sheet. Everything the core does, one
+// line at a time, with follow, copy, share and clear.
 @MainActor
 struct ConsoleView: View {
     @ObservedObject private var log = ConsoleLog.shared
@@ -7,32 +9,30 @@ struct ConsoleView: View {
     @State private var copied = false
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        if log.entries.isEmpty {
-                            Text("Nothing yet. Sign in or download something and each step appears here.")
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 40)
-                        }
-                        ForEach(log.entries) { entry in
-                            line(entry).id(entry.id)
-                        }
-                        MadeByFooter()
-                            .padding(.top, 16)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    if log.entries.isEmpty {
+                        Text("Nothing yet. Sign in or download something and each step appears here.")
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 40)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(log.entries) { entry in
+                        line(entry).id(entry.id)
+                    }
+                    MadeByFooter()
+                        .padding(.top, 16)
                 }
-                .onChange(of: log.entries.last?.id) { last in
-                    guard followTail, let last else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(last, anchor: .bottom) }
-                }
-                .onAppear {
-                    if let last = log.entries.last?.id { proxy.scrollTo(last, anchor: .bottom) }
-                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: log.entries.last?.id) { last in
+                guard followTail, let last else { return }
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(last, anchor: .bottom) }
+            }
+            .onAppear {
+                if let last = log.entries.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             .navigationTitle("Console")
             .toolbar {

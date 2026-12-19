@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.6",
+          "buildVersion": "6",
+          "date": "2026-12-19",
+          "localizedDescription": "- The store front is complete: Today, Games, Apps, Arcade and Search tabs, exactly like the iOS App Store. Today shows featured cards, Popular Right Now and Recently Viewed; Games and Apps show the real numbered Top Free and Top Paid charts from Apple's chart feeds; Arcade has its own hero and game grid.\n- Tapping an app opens its product page (so the description can be read); the GET / price / OPEN pill acts like the store's buttons — GET gets the licence and downloads the newest version without opening a page, with a spinner and then the row's own progress ring.\n- Account page from the profile button: Downloads, Console, Settings and Sign Out, plus the App Store's circular download indicator in the top corner while something downloads.\n- Every download state has the store's icon: GET, price, OPEN for installed apps, cloud for owned apps, ring while downloading, INSTALL for a downloaded IPA.\n- Trending searches: the Search tab suggests the region's most popular apps as chips.\n- Product page: Preview caption, full-screen screenshot viewer, More by … carousel, and long-press quick actions on every app row.",
+          "downloadURL": "https://github.com/ProgMEM-CC/PancakeRestore/releases/download/v0.6/PancakeRestore.ipa",
+          "size": 20100000,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.3",
           "buildVersion": "3",
           "date": "2026-12-18",

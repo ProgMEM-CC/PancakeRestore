@@ -26,30 +26,48 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        TabView(selection: $model.tab) {
-            Group {
-                if !model.checkedAccount {
-                    ProgressView()
-                } else if model.account == nil {
-                    SignInView()
-                } else {
+        Group {
+            if !model.checkedAccount {
+                ProgressView()
+            } else if model.account == nil {
+                SignInView()
+            } else {
+                TabView(selection: $model.tab) {
+                    TodayView()
+                        .tabItem { Label("Today", systemImage: "newspaper") }
+                        .tag(AppTab.today)
+
+                    ChartListView(title: "Games", kinds: (.topFreeGames, .topPaidGames))
+                        .tabItem { Label("Games", systemImage: "gamecontroller") }
+                        .tag(AppTab.games)
+
+                    ChartListView(title: "Apps", kinds: (.topFreeApps, .topPaidApps))
+                        .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
+                        .tag(AppTab.apps)
+
+                    ArcadeView()
+                        .tabItem { Label("Arcade", systemImage: "arcade.stick") }
+                        .tag(AppTab.arcade)
+
                     DowngradeView()
+                        .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                        .tag(AppTab.downgrade)
                 }
             }
-            .tabItem { Label("Search", systemImage: "magnifyingglass") }
-            .tag(AppTab.downgrade)
-
-            DownloadsView()
-                .tabItem { Label("Downloads", systemImage: "tray.and.arrow.down") }
-                .tag(AppTab.downloads)
-
-            ConsoleView()
-                .tabItem { Label("Console", systemImage: "terminal") }
-                .tag(AppTab.console)
-
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(AppTab.settings)
+        }
+        .sheet(item: $model.sheet) { kind in
+            AccountSheetView(initial: kind)
+        }
+        .alert(
+            "Can't get this app",
+            isPresented: Binding(
+                get: { model.storeAlert != nil || model.importError != nil },
+                set: { if !$0 { model.storeAlert = nil; model.importError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.storeAlert ?? model.importError ?? "")
         }
     }
 }

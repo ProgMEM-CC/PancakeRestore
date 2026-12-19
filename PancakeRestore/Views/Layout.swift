@@ -323,6 +323,166 @@ struct CloudDownloadButton: View {
     }
 }
 
+// The action pill shared by every row in the store: search results, chart
+// rows and cards. It follows the App Store's states exactly:
+//   • downloading this app → the progress ring with a stop square,
+//   • GET is working for this app → the grey spinner pill,
+//   • installed on this device → the grey OPEN pill that brings it forward,
+//   • downloaded but not installed yet → the blue INSTALL pill,
+//   • free and not owned → the blue GET pill that gets the licence and
+//     downloads the newest version without opening any page,
+//   • paid → the price, which explains that PancakeRestore never buys apps.
+struct StoreActionPill: View {
+    var app: AppSummary
+    @EnvironmentObject private var model: AppModel
+    @State private var installed = false
+
+    var body: some View {
+        Group {
+            if model.downloading != nil, model.app?.id == app.id {
+                ActiveDownloadRing { model.cancelDownload() }
+            } else if model.directWorking == app.id {
+                StorePillProgress()
+            } else if installed {
+                StorePillButton(title: "OPEN", filled: false) {
+                    InstalledApps.openApp(app.bundleId)
+                }
+            } else if let package = model.lastDownload,
+                      package.bundleId == app.bundleId, model.downloading == nil {
+                StorePillButton(title: "INSTALL", systemImage: "arrow.down.app") {
+                    install(package)
+                }
+            } else if app.isFreeApp {
+                StorePillButton(title: "GET") {
+                    Task { await model.getDirect(app) }
+                }
+            } else {
+                StorePillButton(title: app.price.isEmpty ? "GET" : app.price) {
+                    model.storeAlert = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
+                }
+            }
+        }
+        .task(id: app.id) {
+            installed = InstalledApps.isInstalled(app.bundleId)
+        }
+    }
+
+    private func install(_ package: DownloadedPackage) {
+        do {
+            try InstallServer.shared.install(
+                ipa: URL(filePath: package.path),
+                bundleID: package.bundleId,
+                version: package.displayVersion,
+                title: package.name.isEmpty ? package.bundleId : package.name)
+        } catch {
+            model.storeAlert = error.localizedDescription
+        }
+    }
+}
+
+// The quick actions every store row offers on long press, the way the App
+// Store rows do: favourite, share, and a link out to Apple's page.
+extension View {
+    func storeContextMenu(
+        _ app: AppSummary,
+        isFavourite: Bool,
+        toggleFavourite: @escaping () -> Void
+    ) -> some View {
+        contextMenu {
+            Button {
+                toggleFavourite()
+            } label: {
+                Label(
+                    isFavourite ? "Remove from Favourites" : "Add to Favourites",
+                    systemImage: isFavourite ? "star.slash" : "star"
+                )
+            }
+            if let url = URL(string: "https://apps.apple.com/app/id\(app.id)"), app.id != 0 {
+                ShareLink(item: url) {
+                    Label("Share App", systemImage: "square.and.arrow.up")
+                }
+                Link(destination: url) {
+                    Label("View on apple.com", systemImage: "safari")
+                }
+            }
+            Button {
+                UIPasteboard.general.string = app.id == 0 ? app.bundleId : String(app.id)
+            } label: {
+                Label("Copy App ID", systemImage: "number")
+            }
+            if !app.bundleId.isEmpty {
+                Button {
+                    UIPasteboard.general.string = app.bundleId
+                } label: {
+                    Label("Copy Bundle ID", systemImage: "doc.on.doc")
+                }
+            }
+        }
+    }
+}
+
+// The top-corner items on every store page: a small progress ring while
+// something is downloading (tap it to reach Downloads, exactly like the App
+// Store's activity indicator) and the profile button that opens the account
+// sheet.
+struct StoreAvatar: View {
+    var name: String
+    var email: String
+    var size: CGFloat = 30
+
+    private var initial: String {
+        let source = name.isEmpty ? email : name
+        return source.first.map { String($0).uppercased() } ?? "?"
+    }
+
+    var body: some View {
+        Circle()
+            .fill(LinearGradient(colors: [Color(red: 0.36, green: 0.72, blue: 1.0), Color(red: 0.13, green: 0.44, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: size, height: size)
+            .overlay(
+                Text(initial)
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(.white)
+            )
+    }
+}
+
+struct StoreTrailingItems: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject private var store = DownloadProgressStore.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if model.downloading != nil {
+                Button {
+                    model.sheet = .downloads
+                } label: {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.blue.opacity(0.2), lineWidth: 2.5)
+                        if let fraction = store.download.fraction {
+                            Circle()
+                                .trim(to: fraction)
+                                .stroke(Color.blue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                    }
+                    .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .animation(.easeOut(duration: 0.25), value: store.download.fraction)
+            }
+
+            Button {
+                model.sheet = .account
+            } label: {
+                StoreAvatar(name: model.account?.name ?? "", email: model.account?.email ?? "")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
 // The Age | Size | Developer strip under the product header.
 struct ProductInfoStrip: View {
     var entries: [(label: String, value: String)]
@@ -374,18 +534,26 @@ struct ProductInfoRow: View {
 }
 
 // The App Store's screenshot carousel: rounded phone screenshots in a
-// horizontal strip.
+// horizontal strip. Tapping a screenshot opens it full screen, like the
+// store's preview viewer.
 struct ScreenshotCarousel: View {
     var screenshots: [URL]
     var compact: Bool
+    var onTap: ((Int) -> Void)?
+
+    init(screenshots: [URL], compact: Bool, onTap: ((Int) -> Void)? = nil) {
+        self.screenshots = screenshots
+        self.compact = compact
+        self.onTap = onTap
+    }
 
     var body: some View {
         let height: CGFloat = compact ? 280 : 400
         let width: CGFloat = compact ? 210 : 185
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
-                ForEach(screenshots, id: \.self) { shot in
-                    AsyncImage(url: shot) { image in
+                ForEach(screenshots.indices, id: \.self) { index in
+                    AsyncImage(url: screenshots[index]) { image in
                         image.resizable().scaledToFill()
                     } placeholder: {
                         Color(.systemGray5)
@@ -396,9 +564,54 @@ struct ScreenshotCarousel: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Color(.separator), lineWidth: 0.5)
                     )
+                    .onTapGesture { onTap?(index) }
                 }
             }
             .padding(.horizontal, 16)
         }
+    }
+}
+
+// The full-screen screenshot viewer opened from the product page: swipeable
+// pages on black with a close button, exactly like the App Store's preview.
+@MainActor
+struct ScreenshotViewer: View {
+    var screenshots: [URL]
+    var startIndex: Int
+    @Environment(\.dismiss) private var dismiss
+    @State private var index = 0
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $index) {
+                ForEach(screenshots.indices, id: \.self) { index in
+                    AsyncImage(url: screenshots[index]) { image in
+                        image
+                            .resizable()
+                            .scaledToFit()
+                    } placeholder: {
+                        ProgressView()
+                            .tint(.white)
+                    }
+                    .padding(.vertical, 24)
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.pageBackgroundDisplayMode(.always))
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.trailing, 16)
+                    .padding(.top, 10)
+            }
+            .buttonStyle(.plain)
+        }
+        .onAppear { index = startIndex }
     }
 }

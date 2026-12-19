@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6
+
+- **Tapping an app opens its page; the buttons act.** The old search rows sent every tap — even a tap on GET — into the product page. Now the row itself opens the product page (so the description can be read), and the GET / price / OPEN pill acts exactly like the App Store's: GET acquires the licence (free apps) and downloads the newest version right where you tapped, without opening anything. A spinner pill replaces GET while it works, and the row's own progress ring with a stop square follows the download.
+- **The whole store front is here**: five tabs like the iOS App Store — **Today**, **Games**, **Apps**, **Arcade** and **Search**. Today shows featured cards with the app's artwork behind them, a Popular Right Now strip and Recently Viewed; Games and Apps show the real Top Charts (Top Free and Top Paid, numbered like the store's charts) from Apple's public chart feeds; Arcade has its own hero banner and a grid of games. Everything feeds the same product page, GET pills and installed detection.
+- **Account page from the profile button**: the top corner of every store page now has a profile avatar (your Apple ID's initial) and — while something is downloading — the App Store's circular progress indicator that opens Downloads. The avatar opens an Account sheet holding Downloads, Console, Settings and Sign Out, replacing the old tab bar slots and keeping all five store tabs on screen.
+- **Every download state has the store's icon**: GET for free apps, the price for paid ones, OPEN for installed apps (brings the app forward), the cloud button for owned apps, the ring with a stop square while downloading, and INSTALL for a downloaded IPA waiting in Downloads.
+- **Trending searches**: the Search tab suggests the region's most popular apps as chips that fill the field and search, like the App Store's suggestions.
+- **Product page additions**: a Preview caption above the header, a full-screen screenshot viewer (tap any screenshot to page through it on black), and a "More by …" carousel with the developer's other apps.
+- Long-press any app row for quick actions: add to Favourites, share the app's App Store link, open it on apple.com, and copy the App ID or bundle ID.
+- Charts follow the store region, refresh by pulling down, and are cached for six hours so tabs open instantly.
+- The update banner moved to Today, styled as a card.
+
 ## 0.5
 
 - **The fast version server is always contacted first**: opening an app now asks the community version server before Apple's slower official list, so the version selector fills in within seconds while Apple's call keeps loading in the background. Apple's list then confirms the order, the true latest version and the licence.

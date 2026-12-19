@@ -12,8 +12,7 @@ struct DownloadsView: View {
     @ObservedObject private var server = InstallServer.shared
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 if model.downloading != nil {
                     activeSection
                 }
@@ -95,7 +94,6 @@ struct DownloadsView: View {
             } message: {
                 Text(model.importError ?? "")
             }
-        }
     }
 
     // The running download, shown the way the App Store shows one: icon,

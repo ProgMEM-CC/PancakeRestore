@@ -11,8 +11,7 @@ struct SettingsView: View {
     @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section("Account") {
                     if let account = model.account {
                         LabeledContent("Apple ID", value: account.email)
@@ -144,7 +143,6 @@ struct SettingsView: View {
             } message: {
                 Text(keychainResetResult ?? "")
             }
-        }
     }
 
     private var cachesDirectory: URL { URL.cachesDirectory }
