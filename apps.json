@@ -16,7 +16,7 @@
       "developerName": "alishat",
       "subtitle": "Downgrade App Store apps without a jailbreak.",
       "localizedDescription": "PancakeRestore signs in to the App Store, lists an app's old versions, downloads the one you pick straight from Apple and installs it.\n\nThe first sign-in downloads about 242 MB of Apple components. Two-factor authentication works but isn't required. Using a secondary Apple ID is recommended.\n\nAfter installing a downgraded app, turn off Settings › App Store › App Updates, or iOS may update it back.",
-      "iconURL": "https://raw.githubusercontent.com/alishat0/PancakeRestore/main/PancakeRestore/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "iconURL": "https://raw.githubusercontent.com/ProgMEM-CC/PancakeRestore/main/PancakeRestore/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#FD8720",
       "category": "utilities",
       "screenshots": [],
@@ -26,7 +26,7 @@
           "buildVersion": "7",
           "date": "2026-12-19",
           "localizedDescription": "- **The Games and Apps charts load in every region again.** Apple switched off the old games chart feeds (they answer HTTP 400 in every storefront now), which left the Games tab saying charts aren't available. The charts now come from Apple's genre-filtered all-apps feeds (Games, genre 6014), which still work everywhere, with Apple's marketing feeds as a fallback for the Apps tab.\n- **The GET button shows up instantly on an app's page.** The page used to show a loading pill until Apple's slow licence check answered, which took seconds. The button now follows the App Store: GET appears at once (or the price for paid apps), the licence check runs in the background, and the button upgrades itself to the cloud icon only when the Apple ID is known to own the app. Installed apps show OPEN right away.\n- **Fixed the cloud icon showing for apps that aren't purchased**: in Community-server mode every app's page claimed the Apple ID owned it. It now shows GET, and tapping GET acquires the licence (or reuses it) and starts the newest version's download immediately.\n- **Fixed sign-in hanging on \"Waiting for Apple…\"**: a watchdog now cancels a sign-in that stops reporting progress for 90 seconds and explains what to do, instead of spinning forever. Anything already downloaded is kept, so the retry picks up where it stopped.\n- **Removed Apple Arcade.** The store front is Today, Games, Apps and Search, like the real App Store without Arcade.\n- **Fixed the Today cards' clipped titles**: the app name used to be cut off at the card's top edge because the blurred artwork made the card taller than its frame; the artwork now fills exactly the card.\n- **Fixed the Top Charts' rank numbers**: the numbered lists on Games and Apps skipped ranks 2 and 3 (the featured card's neighbours). The list now runs 2, 3, 4… without gaps.\n- **Speed-ups**: Apple's version list starts the moment an app's page opens (it used to wait for the version server first), so the licence check and the version history finish earlier; the version server's timeout is shorter so a slow or dead server no longer delays the page; opening another app cancels the previous app's lookups, so a slow answer can never land on the wrong page.",
-          "downloadURL": "https://github.com/alishat0/PancakeRestore/releases/download/v0.7/PancakeRestore.ipa",
+          "downloadURL": "https://github.com/ProgMEM-CC/PancakeRestore/releases/download/v0.7/PancakeRestore.ipa",
           "size": 20520907,
           "minOSVersion": "16.4"
         },
@@ -44,7 +44,7 @@
           "buildVersion": "3",
           "date": "2026-12-18",
           "localizedDescription": "- Fixed **Get licence for free apps** when loading versions from Apple: free apps the Apple ID has never downloaded now load.\n- Fixed getting a licence failing with \"execution outside the pinned image\". \n- Release dates now load for versions filled in by the version server too.\n- The download prompt shows when the version was released.\n- PancakeRestore tells you when a new release is out, and Settings shows your version with a Check for Updates button.\n- Share an IPA from Files, Safari or AirDrop to PancakeRestore to add it to Downloads.",
-          "downloadURL": "https://github.com/alishat0/PancakeRestore/releases/download/v0.3/PancakeRestore.ipa",
+          "downloadURL": "https://github.com/ProgMEM-CC/PancakeRestore/releases/download/v0.3/PancakeRestore.ipa",
           "size": 20027618,
           "minOSVersion": "16.4"
         },
@@ -53,7 +53,7 @@
           "buildVersion": "2",
           "date": "2026-12-14",
           "localizedDescription": "- Search for apps by name, or paste an App Store link, app ID or bundle ID.\n- Choose the store region to search in.\n- Favourites and recently opened apps on the Downgrade screen.\n- Choose how to load versions each time: the version server (fast), Apple, or enter a version ID manually.\n- Get licence for free apps is now on the Downgrade screen.\n- Downloads show the app name, version and build, and can all be deleted at once.\n- Remember password option: turn it off and your password is never stored.\n- Clearer messages for a wrong 2FA code, a wrong password, an ended session and Apple's HTTP 503.\n- Reminder to turn off automatic App Updates after installing.\n- iPad layout.\n- iOS 16.4 support.\n- Updated to the latest ipatool: faster sign-in, faster version lists and more reliable downloads of Apple's components.",
-          "downloadURL": "https://github.com/alishat0/PancakeRestore/releases/download/v0.2/PancakeRestore.ipa",
+          "downloadURL": "https://github.com/ProgMEM-CC/PancakeRestore/releases/download/v0.2/PancakeRestore.ipa",
           "size": 19999407,
           "minOSVersion": "16.4"
         }
