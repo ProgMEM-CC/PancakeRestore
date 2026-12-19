@@ -72,6 +72,7 @@ enum InstalledApps {
     // Tries to bring the installed app to the front, like the App Store's OPEN.
     // MainActor because it touches UIApplication and the console log.
     @MainActor
+    @discardableResult
     static func openApp(_ bundleID: String) -> Bool {
         var candidates: [URL] = []
         if let scheme = schemeCandidate(for: bundleID) { candidates.append(scheme) }

@@ -643,7 +643,7 @@ struct AppDetailView: View {
             if !info.developer.isEmpty {
                 entries.append(ProductInfoEntry(
                     label: "DEVELOPER", value: "",
-                    symbol: "person.crop.circle.fill", subvalue: info.developer))
+                    subvalue: info.developer, symbol: "person.crop.circle.fill"))
             }
             if entries.isEmpty {
                 entries.append(ProductInfoEntry(label: "AGE RATING", value: info.ageRating.isEmpty ? "4+" : info.ageRating))
@@ -988,7 +988,7 @@ struct VersionHistoryView: View {
                 }
                 .listRowSeparator(.hidden)
 
-                if let app = model.app, !model.versionIDs.isEmpty {
+                if model.app != nil, !model.versionIDs.isEmpty {
                     Section {
                         ForEach(filteredVersions, id: \.self) { id in
                             versionRow(id: id)

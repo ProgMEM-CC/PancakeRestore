@@ -115,7 +115,10 @@ final class InstallServer: ObservableObject {
                     connection.cancel()
                 } else {
                     Self.stream(handle, to: connection) { sent in
-                        Task { @MainActor in self?.bytesSent += sent }
+                        // Copy the weak binding to an immutable local: capturing
+                        // the weak var itself in the Task is a Swift 6 error.
+                        let server = self
+                        Task { @MainActor in server?.bytesSent += sent }
                     }
                 }
             }
