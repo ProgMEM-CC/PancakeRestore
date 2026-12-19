@@ -1,5 +1,18 @@
 import SwiftUI
 
+// The toolbar items and product-page destination every page of the store
+// shares. Pages that are pushed inside a tab's stack (genre charts, Browse
+// categories) use this directly; the tab roots wrap it in StorefrontShell.
+extension View {
+    func storeChrome() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                StoreTrailingItems()
+            }
+        }
+    }
+}
+
 // Every page of the store front shares the same shell: a white page under a
 // large title, the profile button and download activity in the top corner,
 // and the product page pushed in place when an app is tapped.
@@ -15,11 +28,7 @@ private struct StorefrontShell<Content: View>: View {
     var body: some View {
         NavigationStack {
             content()
-                .toolbar {
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        StoreTrailingItems()
-                    }
-                }
+                .storeChrome()
                 .navigationDestination(isPresented: Binding(
                     get: { model.selected != nil },
                     set: { if !$0 { model.closeApp() } }
@@ -30,9 +39,91 @@ private struct StorefrontShell<Content: View>: View {
     }
 }
 
+// MARK: - Story cards
+
+// The store's featured card: a blue eyebrow, the app's name as the headline,
+// the developer as the subhead, and the artwork card below with the app row
+// (icon, name and the Get pill) laid over its bottom edge. This is the shape
+// of the Games page's PRE-ORDER card and the Today page's story cards.
+@MainActor
+struct StoryCard: View {
+    var app: AppSummary
+    var eyebrow: String
+    var subhead: String?
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(eyebrow)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color.blue)
+            Text(app.title)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(subhead ?? (app.developer.isEmpty ? "App Store" : app.developer))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            ZStack(alignment: .bottomLeading) {
+                artwork
+                LinearGradient(
+                    colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)],
+                    startPoint: .center, endPoint: .bottom)
+                HStack(spacing: 10) {
+                    AppIcon(url: app.artworkURL, size: 40)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(app.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(captionLine)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    StoreActionPill(app: app)
+                }
+                .padding(14)
+            }
+            .frame(height: 300)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
+            model.toggleFavourite(app)
+        }
+    }
+
+    private var captionLine: String {
+        if let category = app.category, !category.isEmpty { return category }
+        return app.developer.isEmpty ? "App Store" : app.developer
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        // A clear base takes no intrinsic size, so the card keeps its fixed
+        // height and the blurred artwork only fills it.
+        Color.clear
+            .overlay(
+                AsyncImage(url: app.artworkURL) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 1.5, opaque: true)
+                } placeholder: {
+                    Color(.systemGray4)
+                }
+            )
+            .clipped()
+    }
+}
+
 // MARK: - Today
 
-// The Today page: big cards for a few apps worth looking at, a horizontal
+// The Today page: story cards for a few apps worth looking at, a horizontal
 // strip of popular apps, the quick-downgrade story card, and recently viewed
 // apps — laid out exactly like the App Store's Today tab.
 @MainActor
@@ -118,13 +209,12 @@ struct TodayView: View {
     }
 
     private func featuredCards(_ apps: [ChartApp]) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 26) {
             Text(Self.todayEyebrow)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
             ForEach(apps.prefix(3)) { app in
-                StoreCard(app: app.summary)
-                StoreCardFooter(app: app.summary)
+                StoryCard(app: app.summary, eyebrow: "FEATURED")
             }
         }
     }
@@ -231,10 +321,7 @@ struct TodayView: View {
     }
 }
 
-// A Today-style card: the app's artwork fills the card behind a gradient,
-// with the eyebrow and the app's name on top, exactly like the App Store's
-// featured cards. Passing no app shows a redacted placeholder while the
-// charts load.
+// A Today-style card kept for the redacted placeholders while charts load.
 @MainActor
 struct StoreCard: View {
     var app: AppSummary?
@@ -270,11 +357,6 @@ struct StoreCard: View {
 
     @ViewBuilder
     private var artwork: some View {
-        // The card must keep its fixed height: the blurred icon alone would
-        // inflate the stack past 300 points (its square artwork is taller
-        // than the card on a phone), and the title pinned to the top of the
-        // taller stack would be clipped — the App Store never clips its cards.
-        // A clear base takes no intrinsic size, and the image only fills it.
         Color.clear
             .overlay(
                 AsyncImage(url: app?.artworkURL) { image in
@@ -287,42 +369,6 @@ struct StoreCard: View {
                 }
             )
             .clipped()
-    }
-}
-
-// The row under a Today card: small icon, name, developer and the action
-// pill, mirroring how the App Store places GET under its cards.
-@MainActor
-struct StoreCardFooter: View {
-    var app: AppSummary
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                model.choose(app)
-            } label: {
-                HStack(spacing: 10) {
-                    AppIcon(url: app.artworkURL, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(app.title)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(app.developer.isEmpty ? "App Store" : app.developer)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            Spacer(minLength: 8)
-            StoreActionPill(app: app)
-        }
-        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
-            model.toggleFavourite(app)
-        }
     }
 }
 
@@ -363,66 +409,170 @@ struct MiniAppCard: View {
 
 // MARK: - Chart pages (Games and Apps)
 
-// The Games and Apps pages are the same layout over different charts: a
-// featured card, then numbered top-free and top-paid lists with the App
-// Store's rank numbers.
+// The Games and Apps pages, built like the store's: a row of genre chips,
+// a featured story card, a short "What We're Playing" list, then the numbered
+// Top Free and Top Paid charts with the store's rank numbers.
 @MainActor
 struct ChartListView: View {
     var title: String
-    var kinds: (ChartKind, ChartKind)
+    var free: ChartKind
+    var paid: ChartKind?
+    var chips: [GenreChip]
+    var embedded: Bool
 
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var feeds = StoreFeedStore.shared
 
-    var body: some View {
-        StorefrontShell {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    if let free = feeds.charts[kinds.0], !free.isEmpty {
-                        if let first = free.first {
-                            StoreCard(app: first.summary)
-                            StoreCardFooter(app: first.summary)
-                        }
-                        // Rank 1 is the featured card above, so the numbered
-                        // list starts at rank 2 — the store never skips ranks.
-                        chartCard(kinds.0, apps: free.enumerated().dropFirst(1).prefix(20).map { (rank: $0.offset + 1, app: $0.element) })
-                        if let paid = feeds.charts[kinds.1], !paid.isEmpty {
-                            chartCard(kinds.1, apps: paid.prefix(15).enumerated().map { ($0.offset + 1, $0.element) })
-                        }
-                    } else if feeds.failed.contains(kinds.0) {
-                        unavailableCard
-                    } else {
-                        placeholders
-                    }
+    init(
+        title: String,
+        free: ChartKind,
+        paid: ChartKind? = nil,
+        chips: [GenreChip] = [],
+        embedded: Bool = false
+    ) {
+        self.title = title
+        self.free = free
+        self.paid = paid
+        self.chips = chips
+        self.embedded = embedded
+    }
 
-                    MadeByFooter()
-                        .padding(.bottom, 24)
+    var body: some View {
+        Group {
+            if embedded {
+                content
+                    .storeChrome()
+            } else {
+                StorefrontShell {
+                    content
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-            }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .readableWidth(background: Color(.systemGroupedBackground))
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.large)
-            .task(id: model.region) {
-                await feeds.load(kinds.0, region: model.region)
-                await feeds.load(kinds.1, region: model.region)
-            }
-            .refreshable {
-                await feeds.load(kinds.0, region: model.region, force: true)
-                await feeds.load(kinds.1, region: model.region, force: true)
             }
         }
     }
 
-    private func chartCard(_ kind: ChartKind, apps: [(rank: Int, app: ChartApp)]) -> some View {
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                if !chips.isEmpty {
+                    chipsRow
+                }
+
+                if let apps = feeds.charts[free], !apps.isEmpty {
+                    if let first = apps.first {
+                        StoryCard(
+                            app: first.summary,
+                            eyebrow: free.isGames ? "TOP FREE GAME" : "TOP FREE APP",
+                            subhead: first.summary.category ?? first.developer)
+                    }
+                    if apps.count > 1 {
+                        playingSection(apps)
+                    }
+                    let freeRows = chartRows(apps, startingAt: 5)
+                    if !freeRows.isEmpty {
+                        chartCard(free, apps: freeRows)
+                    }
+                    if let paid, let paidApps = feeds.charts[paid], !paidApps.isEmpty {
+                        chartCard(paid, apps: paidApps.prefix(15).enumerated().map { ($0.offset + 1, $0.element) })
+                    }
+                } else if feeds.failed.contains(free) {
+                    unavailableCard
+                } else {
+                    placeholders
+                }
+
+                MadeByFooter()
+                    .padding(.bottom, 24)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .readableWidth(background: Color(.systemGroupedBackground))
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.large)
+        .navigationDestination(for: GenreChip.self) { chip in
+            ChartListView(
+                title: chip.title, free: chip.freeChart, paid: chip.paidChart,
+                chips: [], embedded: true)
+        }
+        .task(id: model.region) {
+            await feeds.load(free, region: model.region)
+            if let paid { await feeds.load(paid, region: model.region) }
+        }
+        .refreshable {
+            await feeds.load(free, region: model.region, force: true)
+            if let paid { await feeds.load(paid, region: model.region, force: true) }
+        }
+    }
+
+    // The store's genre chips: grey capsules with a symbol, opening the
+    // category's chart page.
+    private var chipsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(chips) { chip in
+                    NavigationLink(value: chip) {
+                        HStack(spacing: 6) {
+                            Image(systemName: chip.symbol)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(chip.title)
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(Color(.systemGray5)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // "What We're Playing": the store shows a short list of rows with the
+    // action pill under its featured card. Ranks stay continuous: the
+    // featured card is rank 1, these rows are 2-4, the chart starts at 5.
+    private func playingSection(_ apps: [ChartApp]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(kind.eyebrow)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 6)
-                .padding(.horizontal, 4)
+            HStack(spacing: 4) {
+                Text("What We're Playing")
+                    .font(.title2.weight(.bold))
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 6)
+
+            VStack(spacing: 0) {
+                let rows = Array(apps.dropFirst(1).prefix(3).enumerated().map { (rank: $0.offset + 2, app: $0.element) })
+                ForEach(rows, id: \.app.id) { item in
+                    ChartRow(rank: item.rank, app: item.app)
+                    if item.rank != rows.last?.rank {
+                        AppStoreDivider(inset: 16 + 24 + 12)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chartRows(_ apps: [ChartApp], startingAt rank: Int) -> [(rank: Int, app: ChartApp)] {
+        Array(apps.dropFirst(rank - 1).prefix(20).enumerated().map { (offset, app) in
+            (rank: rank + offset, app: app)
+        })
+    }
+
+    private func chartCard(_ kind: ChartKind, apps: [(rank: Int, app: ChartApp)]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
+                Text("\(chartYear) \(kind.title) Chart")
+                    .font(.title2.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
 
             VStack(spacing: 0) {
                 ForEach(Array(apps), id: \.app.id) { item in
@@ -437,6 +587,10 @@ struct ChartListView: View {
         }
     }
 
+    private var chartYear: String {
+        String(Calendar.current.component(.year, from: Date()))
+    }
+
     private var unavailableCard: some View {
         VStack(spacing: 10) {
             Image(systemName: "wifi.exclamationmark")
@@ -447,8 +601,8 @@ struct ChartListView: View {
                 .multilineTextAlignment(.center)
             Button("Try Again") {
                 Task {
-                    await feeds.load(kinds.0, region: model.region, force: true)
-                    await feeds.load(kinds.1, region: model.region, force: true)
+                    await feeds.load(free, region: model.region, force: true)
+                    if let paid { await feeds.load(paid, region: model.region, force: true) }
                 }
             }
             .font(.subheadline.weight(.semibold))

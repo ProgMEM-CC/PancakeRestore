@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8
+
+- **The store front matches the current App Store, screen by screen.** The Search tab now opens on the store's landing page: Suggested apps with Get pills, and the Browse grid of gradient category cards (Top Downloaded Apps/Games, Top-Selling Apps/Games, Productivity, Photo & Video, Utilities, Social Networking and more) that each open a real category chart. Typing shows live suggestions; submitting shows the store's full result rows with ratings, the developer, the "No. 4 Utilities" chart badge and the three-screenshot strip under each result.
+- **The product page follows the store's app page**: the icon, name and subtitle sit together with the Get / cloud button under the text (where the store puts it), the info strip is the store's RATINGS | AGE RATING | CHART | DEVELOPER (with stars under the rating and the chart position when the charts know the app), screenshots are big rounded cards, What's New shows "Version … 3d ago" with the store's relative age, and the "What's New ›" title itself opens the version history.
+- **Fixed the wrong button state on the app page**: an app the Apple ID already owns showed GET even though the page said it was owned. Ownership now switches the header to the cloud download icon for free and paid apps alike, exactly like the store; GET stays for apps that aren't owned, OPEN for installed apps, and the price button wears the same capsule as the store's price buttons.
+- **Fixed the Get button look in dark mode**: like the real store, dark mode shows the grey capsule with blue "Get" text instead of the solid blue pill; light mode keeps the blue pill.
+- **Games and Apps gained the store's genre chips** (Action, Racing, Strategy, Puzzle… on Games; Productivity, Photo & Video, Utilities, Social Networking… on Apps), each opening its own category chart, plus a "What We're Playing ›" list under the featured card and "2026 Top Free Games Chart ›"-style chart headers.
+- **Today's cards are story cards**: blue eyebrow, headline and subhead above the artwork card, with the app row laid over the artwork's bottom edge like the store's featured cards.
+- **The Store region picker moved to Settings** (Settings › Store › Store region), so the Search page looks exactly like the store's; changing the region still re-runs an open search. The search field gained the store's placeholder ("Games, Apps, Stories and More") and mic icon.
+- **Search is faster**: suggestions stream in as you type after a short debounce, and every result row carries its rating, category and screenshots straight from the search response without extra requests.
+- The more/less toggle on the product page only appears when the text is actually long, and legacy favourites/recents saved by older versions still load (the app data model is backward compatible).
+
 ## 0.7
 
 - **The Games and Apps charts load in every region again.** Apple switched off the old games chart feeds (they answer HTTP 400 in every storefront now), which left the Games tab saying charts aren't available. The charts now come from Apple's genre-filtered all-apps feeds (Games, genre 6014), which still work everywhere, with Apple's marketing feeds as a fallback for the Apps tab.

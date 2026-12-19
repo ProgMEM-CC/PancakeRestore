@@ -46,6 +46,21 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker(selection: $model.region) {
+                        ForEach(StoreRegion.all) { region in
+                            Text(region.name).tag(region.code)
+                        }
+                    } label: {
+                        Label("Store region", systemImage: "globe")
+                    }
+                    .pickerStyle(.navigationLink)
+                } header: {
+                    Text("Store")
+                } footer: {
+                    Text("Apps are searched and charts are loaded from this region's store. Downloads always use your Apple ID's own region.")
+                }
+
+                Section {
                     Picker(selection: $model.versionServer) {
                         ForEach(VersionServer.allCases) { server in
                             Text(server.label).tag(server)

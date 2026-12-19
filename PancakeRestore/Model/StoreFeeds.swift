@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // One app in a Top Charts list, parsed from Apple's public iTunes RSS feeds
 // (the same source the App Store charts are built from). Feeds carry the
@@ -25,59 +26,178 @@ struct ChartApp: Identifiable, Hashable, Codable {
     }
 }
 
-// Which chart to show. The old per-kind feeds (topfreegames, toppaidgames)
-// were switched off by Apple — they answer HTTP 400 in every region now — so
-// games load from the all-apps feeds filtered to the Games genre (6014), the
-// same source Apple still serves for the app charts.
-enum ChartKind: String, CaseIterable, Identifiable, Hashable {
-    case topFreeApps = "topfreeapplications"
-    case topPaidApps = "toppaidapplications"
-    case topFreeGames = "topfreegames"
-    case topPaidGames = "toppaidgames"
+// Which chart to show. A chart is a feed (top free / top paid) plus an
+// optional genre filter — the Games charts use the Games genre (6014) and the
+// category pages use their own genre, so every Browse card and genre chip is
+// just another chart over the same two feeds.
+struct ChartKind: Hashable, Codable, Identifiable {
+    var feed: String
+    var genre: Int?
+    var title: String
+    var eyebrow: String
+    var isGames: Bool
+    var isPaid: Bool
 
-    var id: String { rawValue }
+    var id: String { "\(feed)-\(genre.map(String.init) ?? "all")" }
 
-    var title: String {
-        switch self {
-        case .topFreeApps: "Top Free Apps"
-        case .topPaidApps: "Top Paid Apps"
-        case .topFreeGames: "Top Free Games"
-        case .topPaidGames: "Top Paid Games"
-        }
+    // Kept as the name the on-disk chart cache files use.
+    var rawValue: String { id }
+}
+
+extension ChartKind {
+    static let topFreeApps = ChartKind(
+        feed: "topfreeapplications", genre: nil, title: "Top Free Apps",
+        eyebrow: "TOP FREE APPS", isGames: false, isPaid: false)
+    static let topPaidApps = ChartKind(
+        feed: "toppaidapplications", genre: nil, title: "Top Paid Apps",
+        eyebrow: "TOP PAID APPS", isGames: false, isPaid: true)
+    static let topFreeGames = ChartKind(
+        feed: "topfreeapplications", genre: 6014, title: "Top Free Games",
+        eyebrow: "TOP FREE GAMES", isGames: true, isPaid: false)
+    static let topPaidGames = ChartKind(
+        feed: "toppaidapplications", genre: 6014, title: "Top Paid Games",
+        eyebrow: "TOP PAID GAMES", isGames: true, isPaid: true)
+
+    // The paid chart of the same feed and genre, for category pages that show
+    // a free list first and a paid list under it.
+    var paidCounterpart: ChartKind {
+        ChartKind(
+            feed: "toppaidapplications", genre: genre,
+            title: isGames ? "Top Paid Games" : "Top Paid Apps",
+            eyebrow: isGames ? "TOP PAID GAMES" : "TOP PAID APPS",
+            isGames: isGames, isPaid: true)
+    }
+}
+
+// A genre chip on the Games and Apps pages. Each chip opens the free and paid
+// charts of its genre.
+struct GenreChip: Identifiable, Hashable {
+    var title: String
+    var symbol: String
+    var genre: Int
+    var isGames: Bool
+
+    var id: String { "\(genre)-\(isGames)" }
+}
+
+extension GenreChip {
+    static let games: [GenreChip] = [
+        GenreChip(title: "Action", symbol: "flame.fill", genre: 7001, isGames: true),
+        GenreChip(title: "Racing", symbol: "car.fill", genre: 7013, isGames: true),
+        GenreChip(title: "Strategy", symbol: "shield.fill", genre: 7017, isGames: true),
+        GenreChip(title: "Puzzle", symbol: "puzzlepiece.fill", genre: 7012, isGames: true),
+        GenreChip(title: "Casual", symbol: "dice.fill", genre: 7003, isGames: true),
+        GenreChip(title: "Simulation", symbol: "gearshape.2.fill", genre: 7015, isGames: true),
+        GenreChip(title: "Card", symbol: "suit.club.fill", genre: 7005, isGames: true),
+        GenreChip(title: "Adventure", symbol: "map.fill", genre: 7002, isGames: true),
+        GenreChip(title: "Role Playing", symbol: "wand.and.stars.fill", genre: 7014, isGames: true),
+    ]
+
+    static let apps: [GenreChip] = [
+        GenreChip(title: "Productivity", symbol: "paperplane.fill", genre: 6007, isGames: false),
+        GenreChip(title: "Photo & Video", symbol: "camera.fill", genre: 6009, isGames: false),
+        GenreChip(title: "Utilities", symbol: "wrench.and.screwdriver.fill", genre: 6002, isGames: false),
+        GenreChip(title: "Social Networking", symbol: "person.2.fill", genre: 6005, isGames: false),
+        GenreChip(title: "Music", symbol: "music.note.list", genre: 6008, isGames: false),
+        GenreChip(title: "Education", symbol: "graduationcap.fill", genre: 6017, isGames: false),
+        GenreChip(title: "Business", symbol: "briefcase.fill", genre: 6000, isGames: false),
+        GenreChip(title: "Lifestyle", symbol: "leaf.fill", genre: 6012, isGames: false),
+    ]
+
+    var freeChart: ChartKind {
+        ChartKind(
+            feed: "topfreeapplications", genre: genre, title: title,
+            eyebrow: title.uppercased(), isGames: isGames, isPaid: false)
     }
 
-    var eyebrow: String {
-        switch self {
-        case .topFreeApps: "TOP FREE APPS"
-        case .topPaidApps: "TOP PAID APPS"
-        case .topFreeGames: "TOP FREE GAMES"
-        case .topPaidGames: "TOP PAID GAMES"
-        }
-    }
+    var paidChart: ChartKind { freeChart.paidCounterpart }
+}
 
-    var isGames: Bool {
-        self == .topFreeGames || self == .topPaidGames
-    }
+// One gradient card in the Search page's Browse grid, like the store's
+// category cards. Most cards open a category chart; the first four open the
+// overall charts.
+struct BrowseCard: Identifiable, Hashable {
+    var title: String
+    var symbol: String
+    var colorTop: Color
+    var colorBottom: Color
+    var free: ChartKind
+    var paid: ChartKind?
 
-    var isPaid: Bool {
-        self == .topPaidApps || self == .topPaidGames
-    }
+    var id: String { title }
+}
 
-    // The RSS feed name this chart is built from, plus the genre filter for
-    // the games charts. The games feeds are dead (HTTP 400 everywhere), so
-    // games come from the working all-apps feeds filtered to Games (6014).
-    var feedPath: String {
-        switch self {
-        case .topFreeApps: "topfreeapplications"
-        case .topPaidApps: "toppaidapplications"
-        case .topFreeGames: "topfreeapplications"
-        case .topPaidGames: "toppaidapplications"
-        }
-    }
-
-    var genre: Int? {
-        isGames ? 6014 : nil
-    }
+extension BrowseCard {
+    static let all: [BrowseCard] = [
+        BrowseCard(title: "Top Downloaded Apps", symbol: "square.stack.3d.up.fill",
+                   colorTop: Color(red: 0.36, green: 0.62, blue: 0.95), colorBottom: Color(red: 0.22, green: 0.45, blue: 0.85),
+                   free: .topFreeApps, paid: .topPaidApps),
+        BrowseCard(title: "Top Downloaded Games", symbol: "gamecontroller.fill",
+                   colorTop: Color(red: 0.96, green: 0.62, blue: 0.30), colorBottom: Color(red: 0.88, green: 0.45, blue: 0.16),
+                   free: .topFreeGames, paid: .topPaidGames),
+        BrowseCard(title: "Top-Selling Apps", symbol: "cart.fill",
+                   colorTop: Color(red: 0.42, green: 0.78, blue: 0.44), colorBottom: Color(red: 0.25, green: 0.62, blue: 0.33),
+                   free: .topPaidApps, paid: nil),
+        BrowseCard(title: "Top-Selling Games", symbol: "gamecontroller.fill",
+                   colorTop: Color(red: 0.62, green: 0.48, blue: 0.94), colorBottom: Color(red: 0.45, green: 0.32, blue: 0.82),
+                   free: .topPaidGames, paid: nil),
+        BrowseCard(title: "Productivity", symbol: "paperplane.fill",
+                   colorTop: Color(red: 0.55, green: 0.72, blue: 0.95), colorBottom: Color(red: 0.35, green: 0.55, blue: 0.90),
+                   free: GenreChip(title: "Productivity", symbol: "paperplane.fill", genre: 6007, isGames: false).freeChart,
+                   paid: GenreChip(title: "Productivity", symbol: "paperplane.fill", genre: 6007, isGames: false).paidChart),
+        BrowseCard(title: "Photo & Video", symbol: "camera.fill",
+                   colorTop: Color(red: 0.98, green: 0.80, blue: 0.36), colorBottom: Color(red: 0.92, green: 0.64, blue: 0.20),
+                   free: GenreChip(title: "Photo & Video", symbol: "camera.fill", genre: 6009, isGames: false).freeChart,
+                   paid: GenreChip(title: "Photo & Video", symbol: "camera.fill", genre: 6009, isGames: false).paidChart),
+        BrowseCard(title: "Utilities", symbol: "wrench.and.screwdriver.fill",
+                   colorTop: Color(red: 0.97, green: 0.66, blue: 0.32), colorBottom: Color(red: 0.88, green: 0.48, blue: 0.18),
+                   free: GenreChip(title: "Utilities", symbol: "wrench.and.screwdriver.fill", genre: 6002, isGames: false).freeChart,
+                   paid: GenreChip(title: "Utilities", symbol: "wrench.and.screwdriver.fill", genre: 6002, isGames: false).paidChart),
+        BrowseCard(title: "Social Networking", symbol: "person.2.fill",
+                   colorTop: Color(red: 0.66, green: 0.52, blue: 0.95), colorBottom: Color(red: 0.50, green: 0.36, blue: 0.86),
+                   free: GenreChip(title: "Social Networking", symbol: "person.2.fill", genre: 6005, isGames: false).freeChart,
+                   paid: GenreChip(title: "Social Networking", symbol: "person.2.fill", genre: 6005, isGames: false).paidChart),
+        BrowseCard(title: "Puzzle Games", symbol: "puzzlepiece.fill",
+                   colorTop: Color(red: 0.42, green: 0.66, blue: 0.93), colorBottom: Color(red: 0.28, green: 0.50, blue: 0.84),
+                   free: GenreChip.games[3].freeChart, paid: GenreChip.games[3].paidChart),
+        BrowseCard(title: "Lifestyle", symbol: "leaf.fill",
+                   colorTop: Color(red: 0.55, green: 0.80, blue: 0.55), colorBottom: Color(red: 0.36, green: 0.66, blue: 0.40),
+                   free: GenreChip(title: "Lifestyle", symbol: "leaf.fill", genre: 6012, isGames: false).freeChart,
+                   paid: GenreChip(title: "Lifestyle", symbol: "leaf.fill", genre: 6012, isGames: false).paidChart),
+        BrowseCard(title: "Strategy Games", symbol: "shield.fill",
+                   colorTop: Color(red: 0.60, green: 0.55, blue: 0.95), colorBottom: Color(red: 0.44, green: 0.38, blue: 0.84),
+                   free: GenreChip.games[2].freeChart, paid: GenreChip.games[2].paidChart),
+        BrowseCard(title: "Casual Games", symbol: "dice.fill",
+                   colorTop: Color(red: 0.42, green: 0.78, blue: 0.80), colorBottom: Color(red: 0.24, green: 0.62, blue: 0.68),
+                   free: GenreChip.games[4].freeChart, paid: GenreChip.games[4].paidChart),
+        BrowseCard(title: "Business", symbol: "briefcase.fill",
+                   colorTop: Color(red: 0.72, green: 0.62, blue: 0.52), colorBottom: Color(red: 0.55, green: 0.45, blue: 0.36),
+                   free: GenreChip(title: "Business", symbol: "briefcase.fill", genre: 6000, isGames: false).freeChart,
+                   paid: GenreChip(title: "Business", symbol: "briefcase.fill", genre: 6000, isGames: false).paidChart),
+        BrowseCard(title: "Action Games", symbol: "flame.fill",
+                   colorTop: Color(red: 0.95, green: 0.52, blue: 0.36), colorBottom: Color(red: 0.86, green: 0.34, blue: 0.22),
+                   free: GenreChip.games[0].freeChart, paid: GenreChip.games[0].paidChart),
+        BrowseCard(title: "Card Games", symbol: "suit.club.fill",
+                   colorTop: Color(red: 0.94, green: 0.55, blue: 0.72), colorBottom: Color(red: 0.85, green: 0.38, blue: 0.58),
+                   free: GenreChip.games[6].freeChart, paid: GenreChip.games[6].paidChart),
+        BrowseCard(title: "Simulation Games", symbol: "gearshape.2.fill",
+                   colorTop: Color(red: 0.45, green: 0.72, blue: 0.92), colorBottom: Color(red: 0.28, green: 0.55, blue: 0.82),
+                   free: GenreChip.games[5].freeChart, paid: GenreChip.games[5].paidChart),
+        BrowseCard(title: "Role Playing Games", symbol: "wand.and.stars.fill",
+                   colorTop: Color(red: 0.68, green: 0.50, blue: 0.94), colorBottom: Color(red: 0.52, green: 0.34, blue: 0.82),
+                   free: GenreChip.games[8].freeChart, paid: GenreChip.games[8].paidChart),
+        BrowseCard(title: "Music", symbol: "music.note.list",
+                   colorTop: Color(red: 0.95, green: 0.48, blue: 0.62), colorBottom: Color(red: 0.88, green: 0.30, blue: 0.46),
+                   free: GenreChip(title: "Music", symbol: "music.note.list", genre: 6008, isGames: false).freeChart,
+                   paid: GenreChip(title: "Music", symbol: "music.note.list", genre: 6008, isGames: false).paidChart),
+        BrowseCard(title: "Education", symbol: "graduationcap.fill",
+                   colorTop: Color(red: 0.42, green: 0.76, blue: 0.74), colorBottom: Color(red: 0.26, green: 0.60, blue: 0.62),
+                   free: GenreChip(title: "Education", symbol: "graduationcap.fill", genre: 6017, isGames: false).freeChart,
+                   paid: GenreChip(title: "Education", symbol: "graduationcap.fill", genre: 6017, isGames: false).paidChart),
+        BrowseCard(title: "Adventure Games", symbol: "map.fill",
+                   colorTop: Color(red: 0.82, green: 0.64, blue: 0.44), colorBottom: Color(red: 0.66, green: 0.48, blue: 0.30),
+                   free: GenreChip.games[7].freeChart, paid: GenreChip.games[7].paidChart),
+    ]
 }
 
 // Loads and caches the charts. The feeds answer fast, but they are still
@@ -130,10 +250,10 @@ final class StoreFeedStore: ObservableObject {
     // games ones answer HTTP 400 in every region), so a failure falls back
     // to the genre-filtered all-apps feed and then to Apple's marketing RSS.
     static func fetch(_ kind: ChartKind, region: String) async throws -> [ChartApp] {
-        var apps = (try? await fetchRSS(kind.feedPath, region: region, limit: 30, genre: kind.genre)) ?? []
+        var apps = (try? await fetchRSS(kind.feed, region: region, limit: 30, genre: kind.genre)) ?? []
         if apps.isEmpty {
             ConsoleLog.shared.add(.warn, "The \(kind.title) chart came back empty in \(region); trying the wider feed instead")
-            apps = (try? await fetchRSS(kind.feedPath, region: region, limit: 200, genre: kind.genre)) ?? []
+            apps = (try? await fetchRSS(kind.feed, region: region, limit: 200, genre: kind.genre)) ?? []
         }
         if apps.isEmpty, kind.genre == nil {
             ConsoleLog.shared.add(.warn, "The \(kind.title) chart feeds are unavailable in \(region); trying Apple's marketing feed instead")

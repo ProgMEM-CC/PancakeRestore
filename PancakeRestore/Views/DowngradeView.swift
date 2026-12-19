@@ -1,9 +1,10 @@
 import SwiftUI
 
-// The search tab, styled after the App Store: a white page, a grey rounded
-// search field, result rows with a GET pill, and a pushed product page for
-// the chosen app. Tapping a result opens the product page directly; there are
-// no prompts along the way.
+// The search tab, rebuilt after the App Store's Search page: a grey rounded
+// search field, live suggestions while typing, store-style result rows with
+// ratings and screenshots, and a landing page with Suggested apps and the
+// Browse category grid. Tapping anything opens the pushed product page; the
+// Get pill acts on its own without navigating.
 @MainActor
 struct DowngradeView: View {
     @EnvironmentObject private var model: AppModel
@@ -11,186 +12,252 @@ struct DowngradeView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    SearchField(
-                        text: $model.query,
-                        placeholder: "App name, App Store link or ID",
-                        onSubmit: { Task { await model.submitQuery() } },
-                        showsPasteButton: true
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            searchPage
+                .storeChrome()
+                .navigationDestination(isPresented: Binding(
+                    get: { model.selected != nil },
+                    set: { if !$0 { model.closeApp() } }
+                )) {
+                    AppDetailView()
                 }
+                .navigationDestination(for: BrowseCard.self) { card in
+                    ChartListView(
+                        title: card.title, free: card.free, paid: card.paid,
+                        chips: [], embedded: true)
+                }
+        }
+    }
 
-                Section {
-                    Picker(selection: $model.region) {
-                        ForEach(StoreRegion.all) { region in
-                            Text(region.name).tag(region.code)
-                        }
-                    } label: {
-                        Label("Store region", systemImage: "globe")
-                    }
-                    .pickerStyle(.navigationLink)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                } header: {
-                    Text("Store")
-                } footer: {
-                    Text("Apps are searched in this region's store. Downloads always use your Apple ID's own region.")
-                }
-                .listRowSeparator(.hidden)
+    private var searchPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SearchField(
+                    text: $model.query,
+                    placeholder: "Games, Apps, Stories and More",
+                    onSubmit: { Task { await model.submitQuery() } },
+                    showsPasteButton: true
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .onChange(of: model.query) { _ in model.suggest() }
 
                 if model.searching {
-                    Section {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Searching…")
-                        }
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Searching…")
+                            .foregroundStyle(.secondary)
                     }
-                    .listRowSeparator(.hidden)
+                    .padding(.horizontal, 16)
                 }
 
                 if let error = model.searchError {
-                    Section { Text(error).foregroundStyle(.red) }
-                        .listRowSeparator(.hidden)
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .padding(.horizontal, 16)
                 }
 
                 if model.selected == nil {
                     if !model.searchResults.isEmpty {
-                        Section("Results") {
-                            ForEach(model.searchResults) { app in
-                                resultRow(app)
-                            }
-                        }
+                        resultsSection
+                    } else if !model.suggestions.isEmpty {
+                        suggestionsSection
+                    } else if !model.query.isEmpty {
+                        // A query with nothing yet: keep the field focused
+                        // state quiet instead of flashing the landing page.
+                        EmptyView()
                     } else {
-                        trendingSection
-                        librarySections
+                        landingPage
                     }
                 }
 
-                Section {
-                } footer: {
-                    MadeByFooter()
-                }
-                .listRowSeparator(.hidden)
+                MadeByFooter()
+                    .padding(.top, 24)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
             }
-            .listStyle(.plain)
-            .background(Color(.systemBackground))
-            .readableWidth(background: Color(.systemBackground))
-            .navigationDestination(isPresented: Binding(
-                get: { model.selected != nil },
-                set: { if !$0 { model.closeApp() } }
-            )) {
-                AppDetailView()
-            }
-            .onChange(of: model.region) { _ in
-                if !model.searchResults.isEmpty {
-                    Task { await model.submitQuery() }
-                }
-            }
-            .task(id: model.region) {
-                await feeds.load(.topFreeApps, region: model.region)
-            }
-            .navigationTitle("Search")
-            .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    StoreTrailingItems()
-                }
+        }
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .readableWidth(background: Color(.systemBackground))
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.large)
+        .task(id: model.region) {
+            await feeds.load(.topFreeApps, region: model.region)
+        }
+        .onChange(of: model.region) { _ in
+            // The region is changed in Settings; re-run an open search so the
+            // results match the region shown.
+            if !model.searchResults.isEmpty {
+                Task { await model.submitQuery() }
             }
         }
     }
 
-    // Trending searches, straight from the region's Top Free chart: the
-    // chips fill the field and search, like the App Store's suggestions.
-    @ViewBuilder
-    private var trendingSection: some View {
-        let trending = feeds.charts[.topFreeApps]?.prefix(8).map(\.summary) ?? []
-        if !trending.isEmpty {
-            Section("Trending Searches") {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(trending) { app in
-                            Button {
-                                model.query = app.title
-                                Task { await model.submitQuery() }
-                            } label: {
-                                Text(app.title)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule().fill(Color(.systemGray5)))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.primary)
-                        }
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-        }
-    }
-
-    // A search result row, App Store style: icon, name, developer and an
-    // action pill on the right. Tapping the row opens the product page so
-    // the description can be read; the pill acts on its own — GET downloads
-    // the newest version right away, OPEN brings an installed app forward,
-    // and a price explains that paid apps are never bought.
-    private func resultRow(_ app: AppSummary) -> some View {
-        ResultRow(app: app)
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 16 + 52 + 12 }
-    }
+    // MARK: Landing page (Suggested + Browse + Favourites)
 
     @ViewBuilder
-    private var librarySections: some View {
+    private var landingPage: some View {
+        suggestedSection
+        browseSection
         if !model.favourites.isEmpty {
-            Section("Favourites") {
-                ForEach(model.favourites) { app in
-                    resultRow(app)
-                }
-                .onDelete { offsets in
-                    let removed = offsets.map { model.favourites[$0] }
-                    removed.forEach { model.toggleFavourite($0) }
-                }
-            }
+            favouritesStrip
         }
+    }
 
-        if !model.recents.isEmpty {
-            Section {
-                ForEach(model.recents) { app in
-                    resultRow(app)
-                }
-            } header: {
-                HStack {
-                    Text("Recent")
-                    Spacer()
-                    Button("Clear") { model.clearRecents() }
-                        .font(.caption)
-                        .textCase(nil)
-                        .buttonStyle(.borderless)
-                }
-            }
-        }
-
-        if model.favourites.isEmpty && model.recents.isEmpty {
-            Section {
-                Text("Search for an app to get started. Tap the star on an app to keep it here.")
+    @ViewBuilder
+    private var suggestedSection: some View {
+        let suggested = feeds.charts[.topFreeApps]?.prefix(3).map(\.summary) ?? []
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text("Suggested")
+                    .font(.title2.weight(.bold))
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(.secondary)
             }
-            .listRowSeparator(.hidden)
+            .padding(.horizontal, 16)
+
+            if suggested.isEmpty {
+                VStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        HStack(spacing: 12) {
+                            RoundedRectangle(cornerRadius: 13)
+                                .fill(Color(.systemGray5))
+                                .frame(width: 56, height: 56)
+                            VStack(alignment: .leading, spacing: 6) {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color(.systemGray5))
+                                    .frame(width: 160, height: 12)
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color(.systemGray5))
+                                    .frame(width: 100, height: 10)
+                            }
+                            Spacer()
+                            Capsule()
+                                .fill(Color(.systemGray5))
+                                .frame(width: 64, height: 30)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .redacted(reason: .placeholder)
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(suggested.enumerated()), id: \.element.id) { index, app in
+                        StoreListRowContent(app: app)
+                        if index < suggested.count - 1 {
+                            AppStoreDivider(inset: 16 + 56 + 12)
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    // The store's Browse grid: gradient category cards with a symbol, each
+    // opening that category's chart.
+    private var browseSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
+                Text("Browse")
+                    .font(.title2.weight(.bold))
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
+                ForEach(BrowseCard.all) { card in
+                    NavigationLink(value: card) {
+                        browseCardView(card)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func browseCardView(_ card: BrowseCard) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [card.colorTop, card.colorBottom], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top) {
+                    Spacer()
+                    Image(systemName: card.symbol)
+                        .font(.system(size: 30))
+                        .foregroundStyle(.white.opacity(0.95))
+                }
+                Spacer()
+                Text(card.title)
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+            }
+            .padding(12)
+        }
+        .frame(height: 120)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var favouritesStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("FAVOURITES")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(model.favourites.prefix(10)) { app in
+                        MiniAppCard(app: app)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: Live suggestions while typing
+
+    @ViewBuilder
+    private var suggestionsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, app in
+                StoreListRowContent(app: app)
+                if index < model.suggestions.count - 1 {
+                    AppStoreDivider(inset: 16 + 56 + 12)
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: Results, styled like the store's search results
+
+    @ViewBuilder
+    private var resultsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(model.searchResults.enumerated()), id: \.element.id) { index, app in
+                StoreResultBlock(app: app)
+                if index < model.searchResults.count - 1 {
+                    AppStoreDivider()
+                        .padding(.vertical, 12)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
     }
 }
 
-// One search result row. The row itself opens the product page; the pill
-// (GET / price / OPEN / INSTALL / progress ring) acts without navigating,
-// exactly like the App Store's search list.
+// The store's standard list row: icon, name and category line on the left,
+// the action pill on the right. Used by Suggested rows and live suggestions.
 @MainActor
-private struct ResultRow: View {
+struct StoreListRowContent: View {
     var app: AppSummary
     @EnvironmentObject private var model: AppModel
 
@@ -199,21 +266,22 @@ private struct ResultRow: View {
             model.choose(app)
         } label: {
             HStack(spacing: 12) {
-                AppIcon(url: app.artworkURL, size: 52)
-                VStack(alignment: .leading, spacing: 2) {
+                AppIcon(url: app.artworkURL, size: 56)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(app.title)
                         .font(.body)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(app.developer.isEmpty ? app.bundleId : app.developer)
-                        .font(.caption)
+                    Text(rowSubtitle)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 StoreActionPill(app: app)
             }
-            .padding(.vertical, 2)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -221,15 +289,110 @@ private struct ResultRow: View {
             model.toggleFavourite(app)
         }
     }
+
+    private var rowSubtitle: String {
+        if let category = app.category, !category.isEmpty { return category }
+        return app.developer.isEmpty ? app.bundleId : app.developer
+    }
+}
+
+// One store search result: the row, the ratings/developer/rank line under it,
+// and the strip of screenshots — exactly like the App Store's results.
+@MainActor
+struct StoreResultBlock: View {
+    var app: AppSummary
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject private var feeds = StoreFeedStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                model.choose(app)
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    AppIcon(url: app.artworkURL, size: 56)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(app.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(rowSubtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    StoreActionPill(app: app)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            metaRow
+
+            if let screenshots = app.screenshots, !screenshots.isEmpty {
+                ScreenshotStrip(screenshots: screenshots)
+            }
+        }
+        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
+            model.toggleFavourite(app)
+        }
+    }
+
+    private var rowSubtitle: String {
+        if let category = app.category, !category.isEmpty { return category }
+        return app.developer.isEmpty ? app.bundleId : app.developer
+    }
+
+    @ViewBuilder
+    private var metaRow: some View {
+        if app.rating != nil || !app.developer.isEmpty || chartRank != nil {
+            HStack(spacing: 8) {
+                if let rating = app.rating {
+                    StarsRow(rating: rating, count: app.ratingCountText)
+                }
+                Spacer(minLength: 8)
+                if !app.developer.isEmpty {
+                    HStack(spacing: 3) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                        Text(app.developer)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let rank = chartRank {
+                    ChartRankBadge(rank: rank.rank, category: rank.category)
+                }
+            }
+        }
+    }
+
+    // The app's position in the charts already loaded this session, shown as
+    // the store's "No. 4 Utilities" badge.
+    private var chartRank: (rank: Int, category: String)? {
+        guard let category = app.category, !category.isEmpty else { return nil }
+        for (_, apps) in feeds.charts {
+            if let index = apps.firstIndex(where: { $0.id == app.id }) {
+                return (index + 1, apps[index].category.isEmpty ? category : apps[index].category)
+            }
+        }
+        return nil
+    }
 }
 
 // The product page, rebuilt after the App Store's app page: header with the
-// GET / OPEN / cloud button, the Age | Size | Developer strip, screenshots,
-// What's New with a View More Versions link into the version history, the
-// description, ratings, and the Information table.
+// icon, name, subtitle and the Get / Open / cloud button under it, the store's
+// RATINGS | AGE RATING | CHART | DEVELOPER strip, screenshots, What's New
+// with a View More Versions link into the version history, the description,
+// ratings, and the Information table.
 @MainActor
 struct AppDetailView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var feeds = StoreFeedStore.shared
     @State private var installError: String?
     @State private var descriptionExpanded = false
     @State private var whatsNewExpanded = false
@@ -287,12 +450,6 @@ struct AppDetailView: View {
     private func detail(_ summary: AppSummary) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Preview")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-
                 header(summary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -322,10 +479,7 @@ struct AppDetailView: View {
                 }
 
                 if let info = model.productInfo, !info.screenshots.isEmpty {
-                    ScreenshotCarousel(screenshots: info.screenshots, compact: UIDevice.current.userInterfaceIdiom == .pad) { index in
-                        screenshotIndex = index
-                    }
-                    .padding(.vertical, 10)
+                    screenshotSection(info)
                     AppStoreDivider()
                 }
 
@@ -406,45 +560,24 @@ struct AppDetailView: View {
         }
     }
 
-    // "More by …": the developer's other apps, the way the App Store shows
-    // them under the ratings. Each card opens that app's product page.
-    @ViewBuilder
-    private var moreByDeveloperSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            StoreSectionTitle(
-                title: "More by \(model.productInfo?.developer.isEmpty == false ? model.productInfo!.developer : "This Developer")")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(model.moreByDeveloper) { app in
-                        MiniAppCard(app: app)
-                    }
-                }
-            }
-        }
-    }
-
-    // The product header: large icon, name, category and the App Store's
-    // GET / OPEN / cloud / price button.
+    // The product header, exactly like the store's: the icon on the left,
+    // name and subtitle beside it, and the action button under the text —
+    // where the store puts its cloud icon or Get pill.
     private func header(_ summary: AppSummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 14) {
-                AppIcon(url: model.productInfo?.artwork ?? summary.artworkURL, size: 90)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(summary.title)
-                        .font(.title2.weight(.bold))
-                        .lineLimit(2)
-                    Text(subtitle(summary))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                }
-                Spacer(minLength: 8)
+        HStack(alignment: .top, spacing: 14) {
+            AppIcon(url: model.productInfo?.artwork ?? summary.artworkURL, size: 110)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(summary.title)
+                    .font(.title2.weight(.bold))
+                    .lineLimit(2)
+                Text(subtitle(summary))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
                 headerButton(summary)
+                    .padding(.top, 6)
             }
-            Text(headerHint(summary))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
         }
     }
 
@@ -457,74 +590,109 @@ struct AppDetailView: View {
         return summary.developer.isEmpty ? summary.bundleId : summary.developer
     }
 
-    // The header pill, following the App Store exactly: GET shows up right
-    // away (the licence check runs in the background and upgrades it to the
-    // cloud icon when the Apple ID turns out to own the app), the cloud icon
-    // downloads for owned apps, OPEN brings an installed app forward, INSTALL
-    // offers the finished IPA, and the ring with a stop square replaces the
-    // button while the download runs.
+    // The header pill, following the App Store's states exactly: GET shows up
+    // right away, and once the licence check finishes an owned app gets the
+    // cloud icon — free or paid — because that is what the store shows for
+    // apps this Apple ID has already purchased. OPEN brings an installed app
+    // forward, INSTALL offers the finished IPA, and the ring with a stop
+    // square replaces the button while the download runs.
     @ViewBuilder
     private func headerButton(_ summary: AppSummary) -> some View {
         if model.downloading != nil {
             HeaderDownloadRing { model.cancelDownload() }
         } else if let package = model.lastDownload, package.bundleId == summary.bundleId {
-            StorePillButton(title: "INSTALL", systemImage: "arrow.down.app") {
+            StorePillButton(title: "Install", systemImage: "arrow.down.app") {
                 install(package)
             }
         } else if installed {
-            StorePillButton(title: "OPEN", filled: false) {
+            StorePillButton(title: "Open", filled: false) {
                 InstalledApps.openApp(summary.bundleId)
             }
         } else if model.acquiringLicence {
             StorePillProgress()
+        } else if case .owned? = model.licenceState {
+            CloudDownloadButton { Task { await model.downloadLatest() } }
         } else if summary.isFreeApp {
-            StorePillButton(title: "GET") {
+            StorePillButton(title: "Get") {
                 Task { await model.getLicence() }
             }
         } else {
-            // Paid apps are never bought; the price button explains why.
-            if case .owned? = model.licenceState {
-                CloudDownloadButton { Task { await model.downloadLatest() } }
-            } else {
-                let price = model.productInfo?.price ?? summary.price
-                StorePillButton(title: price.isEmpty ? "PAID" : price) {
-                    model.licenceError = paidMessage
-                }
+            // Paid apps are never bought; the price button explains why. The
+            // price wears the same capsule as the store's price buttons.
+            let price = model.productInfo?.price ?? summary.price
+            StorePillButton(title: price.isEmpty ? "Paid" : price) {
+                model.licenceError = paidMessage
             }
         }
     }
 
-    private func headerHint(_ summary: AppSummary) -> String {
-        switch model.licenceState {
-        case .needed(true)?:
-            if model.versionServer == .community {
-                // Community mode skips Apple's licence check, so ownership is
-                // unknown here; the button behaves the same either way.
-                return "Tap GET to download the newest version of \(summary.title). View More Versions lists every older release."
-            }
-            return "This Apple ID has never downloaded \(summary.title). Tap GET to get it, like the App Store's Get button, and the newest version downloads right away."
-        case .needed(false)?:
-            return paidMessage
-        case .owned?:
-            return installed
-                ? "\(summary.title) is installed on this iPhone. The version history below still downloads any older release."
-                : "This Apple ID owns \(summary.title). The cloud button downloads the newest version; View More Versions has every older release."
-        case nil:
-            return model.loadingVersions || model.loadingProductInfo
-                ? "Loading the App Store page…"
-                : "Loading…"
-        }
-    }
-
-    private var stripEntries: [(label: String, value: String)] {
+    // The store's info strip: RATINGS | AGE RATING | CHART | DEVELOPER.
+    private var stripEntries: [ProductInfoEntry] {
         if let info = model.productInfo {
-            return [
-                ("AGE", info.ageRating.isEmpty ? "4+" : info.ageRating),
-                ("SIZE", info.sizeText.isEmpty ? "—" : info.sizeText),
-                ("DEVELOPER", info.developer.isEmpty ? "—" : info.developer),
-            ]
+            var entries: [ProductInfoEntry] = []
+            if let rating = info.rating {
+                let label = info.ratingCount.map { "\(shortCount($0)) RATINGS" } ?? "RATINGS"
+                entries.append(ProductInfoEntry(label: label, value: String(format: "%.1f", rating), showsStars: true))
+            }
+            entries.append(ProductInfoEntry(
+                label: "AGE RATING",
+                value: info.ageRating.isEmpty ? "4+" : info.ageRating))
+            if let rank = chartRank, !rank.category.isEmpty {
+                entries.append(ProductInfoEntry(label: "CHART", value: "No.\(rank.rank)", subvalue: rank.category))
+            }
+            if !info.developer.isEmpty {
+                entries.append(ProductInfoEntry(
+                    label: "DEVELOPER", value: "",
+                    symbol: "person.crop.circle.fill", subvalue: info.developer))
+            }
+            if entries.isEmpty {
+                entries.append(ProductInfoEntry(label: "AGE RATING", value: info.ageRating.isEmpty ? "4+" : info.ageRating))
+            }
+            return entries
         }
-        return [("AGE", " "), ("SIZE", " "), ("DEVELOPER", " ")]
+        return [
+            ProductInfoEntry(label: "RATINGS", value: "-"),
+            ProductInfoEntry(label: "AGE RATING", value: "-"),
+            ProductInfoEntry(label: "CHART", value: "-"),
+            ProductInfoEntry(label: "DEVELOPER", value: "-", symbol: "person.crop.circle.fill"),
+        ]
+    }
+
+    // The app's chart position among the charts loaded this session.
+    private var chartRank: (rank: Int, category: String)? {
+        guard let summary = model.selected else { return nil }
+        for (_, apps) in feeds.charts {
+            if let index = apps.firstIndex(where: { $0.id == summary.id }) {
+                return (index + 1, apps[index].category)
+            }
+        }
+        return nil
+    }
+
+    private func shortCount(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            let millions = Double(count) / 1_000_000
+            return millions >= 10 ? "\(Int(millions))M" : String(format: "%.1fM", millions)
+        }
+        if count >= 1_000 {
+            let thousands = Double(count) / 1_000
+            return thousands >= 10 ? "\(Int(thousands))K" : String(format: "%.1fK", thousands)
+        }
+        return String(count)
+    }
+
+    // The store's Preview section: big rounded screenshots that open the
+    // full-screen viewer.
+    private func screenshotSection(_ info: AppDetails) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Preview")
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, 16)
+            ScreenshotCarousel(screenshots: info.screenshots, compact: UIDevice.current.userInterfaceIdiom == .pad) { index in
+                screenshotIndex = index
+            }
+        }
+        .padding(.vertical, 10)
     }
 
     // What's New, followed by the App Store-style link into the full version
@@ -532,23 +700,51 @@ struct AppDetailView: View {
     @ViewBuilder
     private func whatsNewSection(_ summary: AppSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            StoreSectionTitle(title: "What's New", trailing: whatsNewVersion)
+            if model.app != nil {
+                NavigationLink {
+                    VersionHistoryView()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("What's New")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                StoreSectionTitle(title: "What's New")
+            }
 
             if let info = model.productInfo, !info.whatsNew.isEmpty {
-                if let date = info.currentVersionDate {
-                    Text(date, format: .dateTime.year().month().day())
-                        .font(.caption)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Version")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    Text(info.currentVersion)
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    if let date = info.currentVersionDate {
+                        Text(relativeDate(date))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Text(info.whatsNew)
                     .font(.subheadline)
                     .lineLimit(whatsNewExpanded ? nil : 4)
-                Button(whatsNewExpanded ? "less" : "more") {
-                    withAnimation { whatsNewExpanded.toggle() }
+                if info.whatsNew.count > 220 {
+                    Button(whatsNewExpanded ? "less" : "more") {
+                        withAnimation { whatsNewExpanded.toggle() }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.blue)
+                    .buttonStyle(.plain)
                 }
-                .font(.subheadline)
-                .foregroundStyle(Color.blue)
-                .buttonStyle(.plain)
             } else if !model.loadingProductInfo {
                 Text("Apple hasn't published release notes for the current version.")
                     .font(.subheadline)
@@ -559,14 +755,15 @@ struct AppDetailView: View {
         }
     }
 
-    private var whatsNewVersion: String? {
-        if let version = model.productInfo?.currentVersion, !version.isEmpty {
-            return "Version \(version)"
-        }
-        if let latest = model.details[model.latestVersionID]?.displayVersion, !latest.isEmpty {
-            return "Version \(latest)"
-        }
-        return nil
+    // The store writes "3d ago"; RelativeDateTimeFormatter can't, so the
+    // relative age is built by hand.
+    private func relativeDate(_ date: Date) -> String {
+        let days = max(0, Calendar.current.dateComponents([.day], from: date, to: Date()).day ?? 0)
+        if days == 0 { return "Today" }
+        if days < 7 { return "\(days)d ago" }
+        if days < 31 { return "\(days / 7)w ago" }
+        if days < 365 { return "\(days / 30)mo ago" }
+        return "\(days / 365)y ago"
     }
 
     // "View More Versions": the door to the downgrade list. It appears as
@@ -581,7 +778,7 @@ struct AppDetailView: View {
                 .foregroundStyle(.secondary)
         } else if case .needed(let free)? = model.licenceState, model.versionIDs.isEmpty {
             Text(free
-                 ? "Older versions appear here after you tap GET."
+                 ? "Older versions appear here after you tap Get."
                  : "Older versions can't be listed for paid apps this Apple ID doesn't own.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -615,12 +812,14 @@ struct AppDetailView: View {
             Text(info.description)
                 .font(.subheadline)
                 .lineLimit(descriptionExpanded ? nil : 4)
-            Button(descriptionExpanded ? "less" : "more") {
-                withAnimation { descriptionExpanded.toggle() }
+            if info.description.count > 320 {
+                Button(descriptionExpanded ? "less" : "more") {
+                    withAnimation { descriptionExpanded.toggle() }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color.blue)
+                .buttonStyle(.plain)
             }
-            .font(.subheadline)
-            .foregroundStyle(Color.blue)
-            .buttonStyle(.plain)
         }
     }
 
@@ -632,20 +831,31 @@ struct AppDetailView: View {
                     .font(.system(size: 40, weight: .bold))
                     .monospacedDigit()
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 2) {
-                        ForEach(0..<5) { index in
-                            Image(systemName: index < Int(rating.rounded()) ? "star.fill" : "star")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.blue)
-                        }
-                    }
+                    StarsRow(rating: rating)
                     if let count = info.ratingCount {
-                        Text("\(count) Ratings")
+                        Text("\(shortCount(count)) Ratings")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // "More by …": the developer's other apps, the way the App Store shows
+    // them under the ratings. Each card opens that app's product page.
+    @ViewBuilder
+    private var moreByDeveloperSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            StoreSectionTitle(
+                title: "More by \(model.productInfo?.developer.isEmpty == false ? model.productInfo!.developer : "This Developer")")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(model.moreByDeveloper) { app in
+                        MiniAppCard(app: app)
+                    }
+                }
             }
         }
     }
@@ -700,7 +910,7 @@ struct AppDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                StorePillButton(title: "INSTALL", systemImage: "arrow.down.app") {
+                StorePillButton(title: "Install", systemImage: "arrow.down.app") {
                     install(package)
                 }
             }

@@ -7,8 +7,69 @@ struct AppSummary: Codable, Hashable, Identifiable {
     var developer: String
     var artworkURL: URL?
     var price: String
+    // Extra product facts carried straight from Apple's search API, so the
+    // store-style rows can show ratings, a category line and screenshots
+    // without any extra requests. Optional everywhere: older saved
+    // favourites and the chart feeds don't have them.
+    var category: String?
+    var rating: Double?
+    var ratingCount: Int?
+    var screenshots: [URL]?
 
     var title: String { name.isEmpty ? bundleId : name }
+
+    init(
+        id: Int64, bundleId: String, name: String, developer: String,
+        artworkURL: URL?, price: String,
+        category: String? = nil, rating: Double? = nil,
+        ratingCount: Int? = nil, screenshots: [URL]? = nil
+    ) {
+        self.id = id
+        self.bundleId = bundleId
+        self.name = name
+        self.developer = developer
+        self.artworkURL = artworkURL
+        self.price = price
+        self.category = category
+        self.rating = rating
+        self.ratingCount = ratingCount
+        self.screenshots = screenshots
+    }
+
+    // decodeIfPresent everywhere, so JSON saved by earlier versions of the
+    // app (favourites and recents without the new fields) still loads.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int64.self, forKey: .id)
+        bundleId = try container.decode(String.self, forKey: .bundleId)
+        name = try container.decode(String.self, forKey: .name)
+        developer = try container.decode(String.self, forKey: .developer)
+        artworkURL = try container.decodeIfPresent(URL.self, forKey: .artworkURL)
+        price = try container.decode(String.self, forKey: .price)
+        category = try container.decodeIfPresent(String.self, forKey: .category)
+        rating = try container.decodeIfPresent(Double.self, forKey: .rating)
+        ratingCount = try container.decodeIfPresent(Int.self, forKey: .ratingCount)
+        screenshots = try container.decodeIfPresent([URL].self, forKey: .screenshots)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, bundleId, name, developer, artworkURL, price
+        case category, rating, ratingCount, screenshots
+    }
+
+    // A compact ratings string like the store writes under its rows: "71k".
+    var ratingCountText: String? {
+        guard let ratingCount, ratingCount > 0 else { return nil }
+        if ratingCount >= 1_000_000 {
+            let millions = Double(ratingCount) / 1_000_000
+            return millions >= 10 ? "\(Int(millions))M" : String(format: "%.1fM", millions)
+        }
+        if ratingCount >= 1_000 {
+            let thousands = Double(ratingCount) / 1_000
+            return thousands >= 10 ? "\(Int(thousands))K" : String(format: "%.1fK", thousands)
+        }
+        return String(ratingCount)
+    }
 }
 
 extension AppSummary {
@@ -67,6 +128,10 @@ enum AppDirectory {
         var artistName: String?
         var artworkUrl100: String?
         var formattedPrice: String?
+        var primaryGenreName: String?
+        var averageUserRating: Double?
+        var userRatingCount: Int?
+        var screenshotUrls: [String]?
     }
 
     static func search(_ term: String, region: String, platform: String) async throws -> [AppSummary] {
@@ -105,7 +170,11 @@ enum AppDirectory {
                 name: item.trackName,
                 developer: item.artistName ?? "",
                 artworkURL: item.artworkUrl100.flatMap(URL.init(string:)),
-                price: item.formattedPrice ?? ""
+                price: item.formattedPrice ?? "",
+                category: item.primaryGenreName,
+                rating: item.averageUserRating,
+                ratingCount: item.userRatingCount,
+                screenshots: item.screenshotUrls?.prefix(3).compactMap { URL(string: $0) }
             )
         }
     }

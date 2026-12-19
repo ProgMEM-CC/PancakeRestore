@@ -60,13 +60,16 @@ struct AppRow: View {
     }
 }
 
-// The App Store's pill button: a blue capsule reading GET, a price or
-// INSTALL, or the grey OPEN-style capsule for apps already owned.
+// The App Store's pill button: a blue capsule reading Get in light mode, a
+// grey capsule with blue text in dark mode (exactly like the store's dark
+// screenshots), or the grey OPEN-style capsule for apps already owned.
 struct StorePillButton: View {
     var title: String
     var systemImage: String?
     var filled: Bool
     var action: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
 
     init(title: String, systemImage: String? = nil, filled: Bool = true, action: @escaping () -> Void = {}) {
         self.title = title
@@ -74,6 +77,10 @@ struct StorePillButton: View {
         self.filled = filled
         self.action = action
     }
+
+    // Dark mode: the store shows its action pills as a grey capsule with the
+    // label in blue, on both free and paid rows.
+    private var greyStyle: Bool { scheme == .dark }
 
     var body: some View {
         Button(action: action) {
@@ -86,12 +93,12 @@ struct StorePillButton: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(filled ? Color.white : Color.blue)
+            .foregroundStyle(filled && !greyStyle ? Color.white : Color.blue)
             .padding(.horizontal, 14)
             .frame(height: 32)
             .frame(minWidth: 66)
-            .background(Capsule().fill(filled ? Color.blue : Color(.systemGray5)))
-            .opacity(filled ? 1 : 0.9)
+            .background(Capsule().fill(filled && !greyStyle ? Color.blue : Color(.systemGray5)))
+            .opacity(filled && !greyStyle ? 1 : 0.92)
         }
         .buttonStyle(.plain)
     }
@@ -104,7 +111,7 @@ struct StorePillProgress: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(.blue)
-            Text("GET")
+            Text("Get")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
@@ -234,6 +241,9 @@ struct SearchField: View {
                 }
                 .buttonStyle(.plain)
             }
+            Image(systemName: "mic.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
@@ -344,20 +354,20 @@ struct StoreActionPill: View {
             } else if model.directWorking == app.id {
                 StorePillProgress()
             } else if installed {
-                StorePillButton(title: "OPEN", filled: false) {
+                StorePillButton(title: "Open", filled: false) {
                     InstalledApps.openApp(app.bundleId)
                 }
             } else if let package = model.lastDownload,
                       package.bundleId == app.bundleId, model.downloading == nil {
-                StorePillButton(title: "INSTALL", systemImage: "arrow.down.app") {
+                StorePillButton(title: "Install", systemImage: "arrow.down.app") {
                     install(package)
                 }
             } else if app.isFreeApp {
-                StorePillButton(title: "GET") {
+                StorePillButton(title: "Get") {
                     Task { await model.getDirect(app) }
                 }
             } else {
-                StorePillButton(title: app.price.isEmpty ? "GET" : app.price) {
+                StorePillButton(title: app.price.isEmpty ? "Get" : app.price) {
                     model.storeAlert = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
                 }
             }
@@ -483,9 +493,30 @@ struct StoreTrailingItems: View {
     }
 }
 
-// The Age | Size | Developer strip under the product header.
+// One cell of the product page's info strip: a small grey label on top, the
+// big value under it, and an optional line below that (stars, a category or
+// a developer name), exactly like the store's RATINGS | AGE RATING | CHART |
+// DEVELOPER strip.
+struct ProductInfoEntry {
+    var label: String
+    var value: String
+    var subvalue: String = ""
+    var symbol: String?
+    var showsStars: Bool
+
+    init(label: String, value: String, subvalue: String = "", symbol: String? = nil, showsStars: Bool = false) {
+        self.label = label
+        self.value = value
+        self.subvalue = subvalue
+        self.symbol = symbol
+        self.showsStars = showsStars
+    }
+}
+
+// The product page's info strip, laid out like the store's: cells of equal
+// width with hairlines between them.
 struct ProductInfoStrip: View {
-    var entries: [(label: String, value: String)]
+    var entries: [ProductInfoEntry]
     var redacted: Bool
 
     var body: some View {
@@ -495,20 +526,126 @@ struct ProductInfoStrip: View {
                     Rectangle()
                         .fill(Color(.separator))
                         .frame(width: 0.5)
-                        .frame(maxHeight: 30)
+                        .frame(maxHeight: 64)
                 }
                 VStack(alignment: .center, spacing: 3) {
                     Text(entries[index].label)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(entries[index].value)
-                        .font(.caption.weight(.semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.7)
+                    if let symbol = entries[index].symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: 26))
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text(entries[index].value)
+                            .font(.title3.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    if entries[index].showsStars {
+                        StarsRow(rating: Double(entries[index].value) ?? 0, compact: true)
+                    } else if !entries[index].subvalue.isEmpty {
+                        Text(entries[index].subvalue)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .redacted(reason: redacted ? .placeholder : [])
+            }
+        }
+    }
+}
+
+// The store's little star row: five stars matching the rating, optionally
+// followed by the count text ("71K").
+struct StarsRow: View {
+    var rating: Double
+    var count: String?
+    var compact: Bool
+
+    init(rating: Double, count: String? = nil, compact: Bool = false) {
+        self.rating = rating
+        self.count = count
+        self.compact = compact
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<5, id: \.self) { index in
+                Image(systemName: Self.starSymbol(filling: rating, position: index))
+                    .font(.system(size: compact ? 9 : 11))
+                    .foregroundStyle(Color.blue)
+            }
+            if let count {
+                Text(count)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 2)
+            }
+        }
+    }
+
+    // star.leading.half.filled renders half stars; the last star shows a
+    // half only when the rating's decimal is 0.25-0.75 around it.
+    private static func starSymbol(filling rating: Double, position: Int) -> String {
+        let value = rating - Double(position)
+        if value >= 0.75 { return "star.fill" }
+        if value >= 0.25 { return "star.leadinghalf.filled" }
+        return "star"
+    }
+}
+
+// The store's chart badge in its rows: a rounded box around the rank ("No. 4")
+// followed by the category name.
+struct ChartRankBadge: View {
+    var rank: Int
+    var category: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text("No. \(rank)")
+                .font(.caption.weight(.medium).monospacedDigit())
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color(.separator), lineWidth: 1)
+                )
+            Text(category)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+// The three-screenshot strip under a search result, exactly like the store's
+// result rows.
+struct ScreenshotStrip: View {
+    var screenshots: [URL]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(screenshots.indices, id: \.self) { index in
+                    AsyncImage(url: screenshots[index]) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color(.systemGray5)
+                    }
+                    .frame(width: 108, height: 196)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color(.separator), lineWidth: 0.5)
+                    )
+                }
             }
         }
     }
@@ -548,10 +685,10 @@ struct ScreenshotCarousel: View {
     }
 
     var body: some View {
-        let height: CGFloat = compact ? 280 : 400
-        let width: CGFloat = compact ? 210 : 185
+        let height: CGFloat = compact ? 380 : 505
+        let width: CGFloat = compact ? 260 : 243
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 ForEach(screenshots.indices, id: \.self) { index in
                     AsyncImage(url: screenshots[index]) { image in
                         image.resizable().scaledToFill()
@@ -559,9 +696,9 @@ struct ScreenshotCarousel: View {
                         Color(.systemGray5)
                     }
                     .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
                             .strokeBorder(Color(.separator), lineWidth: 0.5)
                     )
                     .onTapGesture { onTap?(index) }

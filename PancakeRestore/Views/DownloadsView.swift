@@ -152,7 +152,7 @@ struct DownloadsView: View {
             }
             Spacer(minLength: 8)
             VStack(spacing: 6) {
-                StorePillButton(title: "INSTALL") { install(file) }
+                StorePillButton(title: "Install") { install(file) }
                 ShareLink(item: file) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 13, weight: .semibold))

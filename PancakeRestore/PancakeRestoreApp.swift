@@ -37,11 +37,11 @@ struct RootView: View {
                         .tabItem { Label("Today", systemImage: "newspaper") }
                         .tag(AppTab.today)
 
-                    ChartListView(title: "Games", kinds: (.topFreeGames, .topPaidGames))
+                    ChartListView(title: "Games", free: .topFreeGames, paid: .topPaidGames, chips: GenreChip.games)
                         .tabItem { Label("Games", systemImage: "gamecontroller") }
                         .tag(AppTab.games)
 
-                    ChartListView(title: "Apps", kinds: (.topFreeApps, .topPaidApps))
+                    ChartListView(title: "Apps", free: .topFreeApps, paid: .topPaidApps, chips: GenreChip.apps)
                         .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
                         .tag(AppTab.apps)
 

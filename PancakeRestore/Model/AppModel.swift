@@ -76,6 +76,14 @@ final class AppModel: ObservableObject {
     @Published var query = ""
     @Published var searchResults: [AppSummary] = []
     @Published var searching = false
+    // The text the current results belong to. Typing anything else clears
+    // the results so the live suggestions take over, like the store's
+    // search switching from results back to suggestions.
+    @Published private(set) var submittedQuery = ""
+    // Live suggestions while the user types, like the App Store's search:
+    // a debounced lookup that fills the suggestion rows without waiting for
+    // the search button.
+    @Published var suggestions: [AppSummary] = []
     @Published var selected: AppSummary?
     @Published var manualApp: AppSummary?
     @Published var favourites = AppLibrary.loadFavourites()
@@ -146,6 +154,7 @@ final class AppModel: ObservableObject {
     // when another app is opened, so a slow answer can never land on the
     // wrong app's page.
     private var versionsTask: Task<VersionList, Error>?
+    private var suggestTask: Task<Void, Never>?
 
     static var downloadsDirectory: URL {
         URL.documentsDirectory.appending(path: "IPAs", directoryHint: .isDirectory)
@@ -257,6 +266,9 @@ final class AppModel: ObservableObject {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         searchError = nil
+        suggestions = []
+        suggestTask?.cancel()
+        suggestTask = nil
 
         if let direct = AppQuery(text, platform: platform) {
             searching = true
@@ -270,11 +282,38 @@ final class AppModel: ObservableObject {
         defer { searching = false }
         do {
             searchResults = try await AppDirectory.search(text, region: region, platform: platform)
+            submittedQuery = text
             if searchResults.isEmpty {
                 searchError = "No apps found for \"\(text)\" in the \(StoreRegion.name(for: region)) App Store."
             }
         } catch {
             searchError = error.localizedDescription
+        }
+    }
+
+    // Live suggestions while the user types: a short debounce, then a normal
+    // App Store search fills the rows. Anything already on screen (results,
+    // a pushed app page) hides them, and a cancelled keystroke cancels the
+    // request.
+    func suggest() {
+        suggestTask?.cancel()
+        suggestTask = nil
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 2, AppQuery(text, platform: platform) == nil else {
+            if !suggestions.isEmpty { suggestions = [] }
+            return
+        }
+        // Typing past the submitted query hands the page back to the
+        // suggestion rows, exactly like the store's search.
+        if text != submittedQuery, !searchResults.isEmpty {
+            searchResults = []
+        }
+        suggestTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let results = (try? await AppDirectory.search(text, region: self?.region ?? "US", platform: self?.platform ?? "iphone")) ?? []
+            guard !Task.isCancelled else { return }
+            self?.suggestions = results
         }
     }
 
@@ -641,7 +680,11 @@ final class AppModel: ObservableObject {
     func clearSearch() {
         query = ""
         searchResults = []
+        submittedQuery = ""
+        suggestions = []
         searchError = nil
+        suggestTask?.cancel()
+        suggestTask = nil
     }
 
     func isFavourite(_ summary: AppSummary) -> Bool {
