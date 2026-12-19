@@ -599,7 +599,7 @@ struct ScreenshotViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.pageBackgroundDisplayMode(.always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
 
             Button {
                 dismiss()

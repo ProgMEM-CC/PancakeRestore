@@ -419,7 +419,7 @@ struct ChartListView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(apps), id: \.app.id) { item in
-                    ChartRow(rank: item.rank, app: item.app.summary)
+                    ChartRow(rank: item.rank, app: item.app)
                     if item.rank != apps.last?.rank {
                         AppStoreDivider(inset: 16 + 24 + 12)
                     }
@@ -493,12 +493,12 @@ struct ChartListView: View {
 @MainActor
 struct ChartRow: View {
     var rank: Int
-    var app: AppSummary
+    var app: ChartApp
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
         Button {
-            model.choose(app)
+            model.choose(app.summary)
         } label: {
             HStack(spacing: 12) {
                 Text("\(rank)")
@@ -507,7 +507,7 @@ struct ChartRow: View {
                     .frame(width: 24, alignment: .trailing)
                 AppIcon(url: app.artworkURL, size: 52)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(app.title)
+                    Text(app.name)
                         .font(.body)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -523,15 +523,15 @@ struct ChartRow: View {
                     }
                 }
                 Spacer(minLength: 8)
-                StoreActionPill(app: app)
+                StoreActionPill(app: app.summary)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
-            model.toggleFavourite(app)
+        .storeContextMenu(app.summary, isFavourite: model.isFavourite(app.summary)) {
+            model.toggleFavourite(app.summary)
         }
     }
 }

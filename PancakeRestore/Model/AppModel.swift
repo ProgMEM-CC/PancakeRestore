@@ -384,7 +384,7 @@ final class AppModel: ObservableObject {
         let info = summary.id != 0
             ? await AppDirectory.details(appID: summary.id, region: region)
             : await AppDirectory.details(bundleID: summary.bundleId, region: region)
-        guard productInfoToken == token, selected?.id == summary.id else { return }
+        guard productInfoToken == token, selected?.id == summary.id, let info else { return }
         productInfo = info
         await loadMoreByDeveloper(info, summary: summary)
     }
