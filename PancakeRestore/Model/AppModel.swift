@@ -530,20 +530,20 @@ final class AppModel: ObservableObject {
     // The product page's DEVELOPER cell: opens the developer's own page,
     // filled with their apps from Apple's public search (the name-match
     // filter keeps wrong-guess results out, exactly like "More by …").
-    func openDeveloper(name: String) async {
-        let developer = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !developer.isEmpty, loadingDeveloper == false else { return }
+    func openDeveloper(name rawName: String) async {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, loadingDeveloper == false else { return }
         loadingDeveloper = true
         defer { loadingDeveloper = false }
 
         // The page opens at once with the name; the rows fill in as the
         // search answers, the way the store's artist page does.
-        developer = DeveloperPage(name: developer, apps: [])
+        developer = DeveloperPage(name: name, apps: [])
 
-        let results = (try? await AppDirectory.search(developer, region: region, platform: platform)) ?? []
-        guard self.developer?.name == developer else { return }
+        let results = (try? await AppDirectory.search(name, region: region, platform: platform)) ?? []
+        guard self.developer?.name == name else { return }
         self.developer?.apps = results.filter { app in
-            app.developer.caseInsensitiveCompare(developer) == .orderedSame
+            app.developer.caseInsensitiveCompare(name) == .orderedSame
         }
     }
 

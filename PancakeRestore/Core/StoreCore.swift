@@ -206,10 +206,10 @@ enum KeychainKey {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: Data(value.utf8),
         ]
-        let status = SecItemAdd(query as CFDictionary, nil)
-        if status != errSecSuccess && status != errSecDuplicateItem {
-            ConsoleLog.shared.add(.warn, "Could not save the credential key to the Keychain (\(status)); keeping it in the app container instead")
-        }
+        // Failures stay silent by design: a Keychain that refuses the item is
+        // exactly the situation the file fallback exists for, and KeychainKey
+        // has no MainActor access to reach the console log from here.
+        _ = SecItemAdd(query as CFDictionary, nil)
     }
 
     private static func read() -> String? {
@@ -249,7 +249,8 @@ enum KeychainKey {
                 withIntermediateDirectories: true)
             try value.data(using: .utf8)?.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
         } catch {
-            ConsoleLog.shared.add(.warn, "Could not mirror the credential key to the app container: \(error.localizedDescription)")
+            // Same as the Keychain path: mirror failures are silent; whichever
+            // home still works keeps the key stable.
         }
     }
 }
