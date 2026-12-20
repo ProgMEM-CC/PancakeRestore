@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- **Fixed the launch crash (bug_type 309, SIGABRT).** The crash log pinned it exactly: `-[LSApplicationWorkspace installedApps]: unrecognized selector sent to instance`, raised from `InstallLedger.reconcile()` during the first SwiftUI render — on this iOS build Apple no longer answers the private `installedApps` selector, and the app performed it blind (Swift cannot catch ObjC exceptions, so the exception went straight to `abort()`). The installed-probe now (a) checks `responds(to:)` before ever performing a dynamic selector, (b) wraps every private call in a new ObjC exception guard (`ObjCRuntimeGuard`), (c) falls back through three bulk-list selector names and then the per-app `applicationForBundleIdentifier:` query, and (d) treats "probe failed" as unknown instead of "not installed", so a failing probe can never wipe the install record and flip real installs back to GET. A probe that can't answer degrades gracefully; it can no longer kill the app.
+- **Fixed the TestFlight catalog silently coming back empty.** The enrolled-betas list only iterated Apple's `{"data":{"apps":[…]}}` envelope shape; when the service answers the top-level `{"apps":[…]}` shape the code computed the fallback slice but never used it. The list now reads whichever shape arrives.
+- Re-launch now actually reaches the UI on locked-down hosts, which means the uninstall-aware OPEN/cloud pills, the foreground re-probe and every state fixed in 1.0 run on those devices for the first time.
+
 ## 1.0
 
 - **TestFlight is real.** The app now implements Apple's actual TestFlight service protocol inside the Go core (cross-checked against three independent working implementations and Apple's live servers): `POST /v1/session/authenticate` with the signed-in Apple ID's cookies and a Store AMD device proof, per-request signing via `X-Session-Id` / `X-Request-Id` / `X-Session-Digest = SHA1(sessionId + requestId + dsid + salt)`, public-link resolve and accept on `v3/accounts/{account}/ru/{code}` (`PUT {"userAction":"ACCEPTED"}`), the enrolled-beta catalog on `v4/accounts/{account}/apps`, per-app build details on `v3/accounts/{account}/apps`, and the FairPlay download authorisation on `v2/accounts/{account}/apps/{app}/builds/{build}/install` with a device `kbSync`.

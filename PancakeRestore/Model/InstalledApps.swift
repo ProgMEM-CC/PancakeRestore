@@ -10,14 +10,26 @@ import Darwin
 //   1. LaunchServices: LSCopyApplicationURLsForBundleIdentifier answers for any
 //      bundle ID on the device (dynamically linked, so it also works on hosts
 //      where the symbol is missing).
-//   2. LSApplicationWorkspace's installed list (private, but available to
-//      sideloaded apps) — the fallback when (1) can't answer.
+//   2. LSApplicationWorkspace (private): first the bulk installed list, and on
+//      systems where Apple dropped those selectors, the per-app
+//      applicationForBundleIdentifier: query.
 //   3. Apps that were installed from PancakeRestore's own install server.
 //   4. A scheme whitelist for the most popular apps via canOpenURL.
 //
 // The record (3) is only trusted while no system probe contradicts it. When
-// every probe is unavailable the app is treated as NOT installed: a wrong
-// cloud icon is far less annoying than a wrong OPEN.
+// every probe is unavailable the app is treated as NOT installed by
+// isInstalled(), and verifyInstalled() returns nil so InstallLedger keeps the
+// record rather than guessing: a wrong cloud icon is far less annoying than a
+// wrong OPEN.
+//
+// Crash hardening (this file used to kill the app at launch): Swift cannot
+// catch NSException — "unrecognized selector sent to instance" unwinds
+// straight through Swift frames into std::terminate() and SIGABRT. Every
+// dynamic call below is therefore behind BOTH a responds(to:) check (so a
+// dropped or renamed selector is simply never performed) AND the
+// ObjCRuntimeGuard ObjC try/catch (so anything LS throws internally still
+// can't kill the app). A probe that fails degrades to "no answer", never to a
+// crash.
 enum InstalledApps {
     private static let recordKey = "installedByPancakeRestore"
 
@@ -69,8 +81,8 @@ enum InstalledApps {
 
     static func isInstalled(_ bundleID: String) -> Bool {
         guard !bundleID.isEmpty else { return false }
-        if launchServicesInstalled(bundleID) { return true }
-        if workspaceInstalled(bundleID) { return true }
+        if launchServicesAnswer(bundleID) == true { return true }
+        if workspaceAnswer(bundleID) == true { return true }
         if let scheme = schemeCandidate(for: bundleID), UIApplication.shared.canOpenURL(scheme) { return true }
         // The record can only speak when no system probe is available to
         // contradict it — otherwise an app deleted from the Home Screen would
@@ -86,19 +98,15 @@ enum InstalledApps {
     // do.
     //   true   → the system sees the app; the record can be trusted.
     //   false  → the system positively says it's gone; the record is stale.
-    //   nil    → no probe could answer (LaunchServices unavailable, no
-    //            workspace list and no known URL scheme); the record is kept
-    //            rather than guessed at.
+    //   nil    → no probe could answer (LaunchServices refused, no workspace
+    //            query works, no known URL scheme); the record is kept rather
+    //            than guessed at.
     // MainActor because the scheme probe touches UIApplication.
     @MainActor
     static func verifyInstalled(_ bundleID: String) -> Bool? {
         guard !bundleID.isEmpty else { return false }
-        if Self.copyApplicationURLs != nil {
-            return launchServicesInstalled(bundleID)
-        }
-        if workspaceAvailable {
-            return workspaceInstalled(bundleID)
-        }
+        if let answer = launchServicesAnswer(bundleID) { return answer }
+        if let answer = workspaceAnswer(bundleID) { return answer }
         if let scheme = schemeCandidate(for: bundleID) {
             return UIApplication.shared.canOpenURL(scheme)
         }
@@ -107,7 +115,7 @@ enum InstalledApps {
 
     // Whether any system-level probe exists on this host at all.
     private static var systemProbeAvailable: Bool {
-        Self.copyApplicationURLs != nil || workspaceAvailable
+        Self.copyApplicationURLs != nil || WorkspaceBridge.shared.instance != nil
     }
 
     // Tries to bring the installed app to the front, like the App Store's OPEN.
@@ -137,61 +145,182 @@ enum InstalledApps {
         return nil
     }
 
-    // The LaunchServices query: returns true only when the system really sees
-    // the bundle ID. A missing symbol or a locked-down host just means false,
-    // and the other layers answer instead.
-    private static func launchServicesInstalled(_ bundleID: String) -> Bool {
-        guard let function = Self.copyApplicationURLs else { return false }
-        var error: CFError?
-        guard let unmanaged = function(bundleID as CFString, &error) else { return false }
-        let array = unmanaged.takeRetainedValue() as NSArray
-        return array.count > 0
+    // The LaunchServices answer: true / false only when the system really
+    // answered. `nil` when the symbol is missing, the call fails, or LS throws
+    // — those mean "unknown", NOT "not installed", so a locked-down host can
+    // never wipe the install record (and flip OPEN pills to GET) by accident.
+    private static func launchServicesAnswer(_ bundleID: String) -> Bool? {
+        guard let function = Self.copyApplicationURLs else { return nil }
+        var answer: Bool?
+        _ = ObjCRuntimeGuard.catchException {
+            var error: CFError?
+            guard let unmanaged = function(bundleID as CFString, &error) else { return }
+            let array = unmanaged.takeRetainedValue() as NSArray
+            answer = array.count > 0
+        }
+        return answer
     }
 
     // MARK: LSApplicationWorkspace fallback
 
-    // The private workspace list answers for every app registered with
-    // LaunchServices, including itms-services installs, and keeps working on
-    // hosts where the LSCopyApplicationURLsForBundleIdentifier export is
-    // missing. The full list is expensive, so it is cached for a few seconds
-    // per query burst.
-    private static let workspaceAvailable: Bool = {
-        NSClassFromString("LSApplicationWorkspace") != nil
-    }()
+    // The private workspace API answers for every app registered with
+    // LaunchServices, including itms-services installs. Which selectors exist
+    // changes between OS builds — the 0.9/1.0 launch crash was exactly this:
+    // `installedApps` was gone, the blind `perform` raised an ObjC exception,
+    // and the app aborted on the first render. WorkspaceBridge snapshots what
+    // THIS system actually offers, once, behind the exception guard.
+    private final class WorkspaceBridge {
+        let instance: NSObject?
+        // Bulk-list getters in preference order (only ones that responded).
+        let listSelectors: [Selector]
+        // applicationForBundleIdentifier: when that responds — the fallback
+        // probe on systems where the bulk list is gone.
+        let perAppSelector: Selector?
+        // Bundle-ID getters on LSApplicationProxy, in preference order.
+        let identifierSelectors: [Selector]
 
-    private static let workspaceLock = NSLock()
-    private static var workspaceCache: (bundleIDs: Set<String>, stamp: Date)?
-    private static let workspaceCacheLifetime: TimeInterval = 3
+        private let lock = NSLock()
+        // nil bundleIDs inside the cache means "the probe threw" — an unknown,
+        // NOT an answered-empty list. Caching the distinction keeps a throwing
+        // probe from ever looking like "nothing is installed".
+        private var listCache: (bundleIDs: Set<String>?, stamp: Date)?
+        private var perAppCache: [String: (answer: Bool, stamp: Date)] = [:]
+        private let cacheLifetime: TimeInterval = 3
 
-    private static func workspaceInstalled(_ bundleID: String) -> Bool {
-        guard workspaceAvailable else { return false }
+        static let shared: WorkspaceBridge = {
+            let absent = WorkspaceBridge(instance: nil, list: [], perApp: nil, identifiers: [])
+            // NSObject.Type cast: NSClassFromString hands back AnyClass, which
+            // exposes neither responds(to:) nor perform(_:) in Swift.
+            guard let cls = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type else { return absent }
 
-        let now = Date()
-        workspaceLock.lock()
-        if let cache = workspaceCache, now.timeIntervalSince(cache.stamp) < workspaceCacheLifetime {
-            workspaceLock.unlock()
+            var workspace: NSObject?
+            _ = ObjCRuntimeGuard.catchException {
+                let creator = NSSelectorFromString("defaultWorkspace")
+                // responds(to:) on the CLASS checks class methods; performing
+                // an unresponsive class method would throw the same
+                // NSInvalidArgumentException the old code died from.
+                guard cls.responds(to: creator) else { return }
+                workspace = cls.perform(creator)?.takeUnretainedValue() as? NSObject
+            }
+            guard let workspace else { return absent }
 
-            return cache.bundleIDs.contains(bundleID)
+            let listNames = ["installedApps", "allInstalledApplications", "installedUserApplications"]
+            let listSelectors = listNames
+                .map(NSSelectorFromString)
+                .filter { workspace.responds(to: $0) }
+
+            let perApp = NSSelectorFromString("applicationForBundleIdentifier:")
+            let perAppSelector: Selector? = workspace.responds(to: perApp) ? perApp : nil
+
+            // Proxy identifier getters are instance methods on the returned
+            // LSApplicationProxy objects; each proxy is checked with
+            // responds(to:) at enumeration time, so no static filter here.
+            let identifierSelectors = ["applicationIdentifier", "bundleIdentifier"]
+                .map(NSSelectorFromString)
+
+            return WorkspaceBridge(
+                instance: workspace,
+                list: listSelectors,
+                perApp: perAppSelector,
+                identifiers: identifierSelectors
+            )
+        }()
+
+        init(instance: NSObject?, list: [Selector], perApp: Selector?, identifiers: [Selector]) {
+            self.instance = instance
+            self.listSelectors = list
+            self.perAppSelector = perApp
+            self.identifierSelectors = identifiers
         }
-        workspaceLock.unlock()
 
-        var bundleIDs = Set<String>()
-        if let workspaceClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
-           let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject,
-           let proxies = workspace.perform(NSSelectorFromString("installedApps"))?.takeUnretainedValue() as? [NSObject] {
-            for proxy in proxies {
-                if let identifier = proxy.perform(NSSelectorFromString("applicationIdentifier"))?.takeUnretainedValue() as? String,
-                   !identifier.isEmpty {
-                    bundleIDs.insert(identifier)
+        // The full installed list. Returns nil when this system offers no bulk
+        // selector or the call failed (unknown); an empty Set IS an answer.
+        func bulkList() -> Set<String>? {
+            guard let workspace = instance, !listSelectors.isEmpty else { return nil }
+
+            let now = Date()
+            lock.lock()
+            if let cache = listCache, now.timeIntervalSince(cache.stamp) < cacheLifetime {
+                lock.unlock()
+                return cache.bundleIDs
+            }
+            lock.unlock()
+            // NOTE: a cached nil is "the probe failed" — unknown, never an
+            // answered-empty list.
+
+            var bundleIDs: Set<String>?
+            _ = ObjCRuntimeGuard.catchException {
+                for listSelector in listSelectors {
+                    guard let proxies = workspace.perform(listSelector)?.takeUnretainedValue() as? [NSObject] else {
+                        continue
+                    }
+                    var found = Set<String>()
+                    for proxy in proxies {
+                        for idSelector in identifierSelectors {
+                            guard proxy.responds(to: idSelector) else { continue }
+                            if let identifier = proxy.perform(idSelector)?.takeUnretainedValue() as? String,
+                               !identifier.isEmpty {
+                                found.insert(identifier)
+                                break
+                            }
+                        }
+                    }
+                    bundleIDs = found
+                    break
                 }
             }
+
+            // Cache BOTH outcomes for the burst window: an answered list (its
+            // contents) and a failure (nil) so a throwing probe isn't hammered
+            // once per rendered row. The next attempt happens after the
+            // cache lifetime expires.
+            lock.lock()
+            listCache = (bundleIDs, now)
+            lock.unlock()
+
+            return bundleIDs
         }
 
-        workspaceLock.lock()
-        workspaceCache = (bundleIDs, now)
-        workspaceLock.unlock()
+        // The per-app query for systems without the bulk list. Returns nil
+        // when the selector doesn't exist or the call failed.
+        func perAppInstalled(_ bundleID: String) -> Bool? {
+            guard let workspace = instance, let perApp = perAppSelector else { return nil }
 
-        return bundleIDs.contains(bundleID)
+            let now = Date()
+            lock.lock()
+            if let cached = perAppCache[bundleID], now.timeIntervalSince(cached.stamp) < cacheLifetime {
+                lock.unlock()
+                return cached.answer
+            }
+            lock.unlock()
+
+            var present = false
+            let error = ObjCRuntimeGuard.catchException {
+                // Non-nil LSApplicationProxy = registered and installed; nil =
+                // the system answered "not installed".
+                present = workspace.perform(perApp, with: bundleID)?.takeUnretainedValue() != nil
+            }
+
+            let answer: Bool? = error == nil ? present : nil
+            if let answer {
+                lock.lock()
+                perAppCache[bundleID] = (answer, now)
+                lock.unlock()
+            }
+            return answer
+        }
+    }
+
+    // The workspace answer: true / false only when a probe really answered.
+    // The bulk list wins when it exists (one call, cached); otherwise the
+    // per-app query answers for this bundle ID alone.
+    private static func workspaceAnswer(_ bundleID: String) -> Bool? {
+        let bridge = WorkspaceBridge.shared
+        guard bridge.instance != nil else { return nil }
+        if let list = bridge.bulkList() {
+            return list.contains(bundleID)
+        }
+        return bridge.perAppInstalled(bundleID)
     }
 
     // LSCopyApplicationURLsForBundleIdentifier(CFStringRef, CFErrorRef*) ->

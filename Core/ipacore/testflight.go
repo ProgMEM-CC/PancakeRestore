@@ -327,8 +327,11 @@ func (c *core) testflightApps(ctx context.Context) (any, error) {
                 }
         }
 
-        apps := make([]testFlightApp, 0, len(catalog.Data.Apps))
-        for _, entry := range catalog.Data.Apps {
+        apps := make([]testFlightApp, 0, len(catalogApps))
+        // Iterate the same slice the fallback picked above: some service
+        // versions answer {"apps":[…]} without the {"data":…} wrapper, and
+        // dropping that shape silently emptied the whole tab.
+        for _, entry := range catalogApps {
                 id := testFlightNumber(entry.AppID)
                 if id <= 0 {
                         continue
