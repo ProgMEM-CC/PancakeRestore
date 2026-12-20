@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9
+
+- **Fixed TestFlight invites always saying "invalid"** (root cause verified against Apple's live servers): the redemption hit `testflight.apple.com/v3/invites/{code}`, a route that does not exist — Apple answers the same generic 404 as for a bogus path. Redemption now fetches the real public join page (`testflight.apple.com/join/{code}`, verified with a live invite: valid → 200 with the app's name and icon in the page's title and meta tags, invalid → 404), accepts whole `testflight.apple.com/join/…` links pasted as-is, and a "Join in the TestFlight app" button hands the verified code to the official app via `itms-testflight://` (Safari fallback), which is the one joining step Apple only exposes authenticated.
+- **Fixed uninstalled apps still showing OPEN.** The install ledger never expired entries, and the install probe consulted that same stale record. A new reconcile step re-checks every recorded install against LaunchServices/the scheme probe when the app launches and whenever it comes back to the foreground, so deleting an app from the Home Screen flips its pill to the App Store's GET/cloud state the next time you look — no re-entering the page. Probes that can't answer (no LaunchServices, no known scheme) keep the record instead of guessing.
+- **Featured cards, chart rows and search rows retapped.** The action pill used to be a Button nested inside the card's own Button, which made big featured cards eat taps. Every card/row is now a single tap surface with the pill as a sibling button: tapping anywhere (title, artwork, bottom strip) opens the product page, the pill still acts on its own, and MiniAppCard's dead title area is tappable too.
+- The product page header and every store pill re-probe install state when the app becomes active, so OPEN appears after installing and disappears after deleting without leaving the page.
+
 ## 0.8
 
 - **TestFlight is a dedicated tab.** A self-contained `TestFlightKit` module plugs into the app's Apple ID session, device identity and OTA installer through clean protocols. Public invite codes redeem for real against `testflight.apple.com/v3/invites` today; device registration (with Apple's 30-device tester cap checked up front), enrolled-beta lists and build manifests are fully scaffolded and flip on after proxy-capture verification, with the UI saying exactly what is pending. Build downloads stream the encrypted `.ipa` to disk with progress and hand off to the same itms-services installer; every `.ipa` lands in Downloads too.

@@ -395,6 +395,12 @@ struct StoreActionPill: View {
         .task(id: app.id) {
             installed = InstalledApps.isInstalled(app.bundleId)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            // Back from the Home Screen (where the app may have been
+            // deleted): probe again so the pill can't promise OPEN for an
+            // app that's gone.
+            installed = InstalledApps.isInstalled(app.bundleId)
+        }
     }
 
     private func install(_ package: DownloadedPackage) {

@@ -262,29 +262,27 @@ struct StoreListRowContent: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Button {
-            model.choose(app)
-        } label: {
-            HStack(spacing: 12) {
-                AppIcon(url: app.artworkURL, size: 56)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(app.title)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(rowSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                StoreActionPill(app: app)
+        // One tap surface for the row; the pill is a sibling button, not a
+        // Button inside a Button.
+        HStack(spacing: 12) {
+            AppIcon(url: app.artworkURL, size: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(rowSubtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            Spacer(minLength: 8)
+            StoreActionPill(app: app)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.light(); model.choose(app) }
         .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
             model.toggleFavourite(app)
         }
@@ -306,27 +304,25 @@ struct StoreResultBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.choose(app)
-            } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    AppIcon(url: app.artworkURL, size: 56)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(app.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                        Text(rowSubtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 8)
-                    StoreActionPill(app: app)
+            // One tap surface for the row; the pill is a sibling button, not
+            // a Button inside a Button.
+            HStack(alignment: .top, spacing: 12) {
+                AppIcon(url: app.artworkURL, size: 56)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(app.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                    Text(rowSubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 8)
+                StoreActionPill(app: app)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { Haptics.light(); model.choose(app) }
 
             metaRow
 
@@ -419,6 +415,12 @@ struct AppDetailView: View {
             }
         }
         .task(id: model.selected?.id) {
+            installed = model.selected.map { InstalledApps.isInstalled($0.bundleId) } ?? false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            // Back from the Home Screen (where the app may have been
+            // deleted): probe again so the header can't promise OPEN for an
+            // app that's gone.
             installed = model.selected.map { InstalledApps.isInstalled($0.bundleId) } ?? false
         }
         .navigationBarTitleDisplayMode(.inline)

@@ -24,6 +24,7 @@ struct PancakeRestoreApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -68,6 +69,15 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.storeAlert ?? model.importError ?? "")
+        }
+        .onAppear { InstallLedger.shared.reconcile() }
+        .onChange(of: scenePhase) { phase in
+            // Coming back to the foreground is when apps could have been
+            // deleted from the Home Screen: re-check every recorded install
+            // so OPEN pills flip to the store's cloud/GET state right away.
+            if phase == .active {
+                InstallLedger.shared.reconcile()
+            }
         }
     }
 }

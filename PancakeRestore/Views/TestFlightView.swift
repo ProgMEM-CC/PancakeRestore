@@ -37,6 +37,24 @@ struct TestFlightView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                 }
+                if store.lastRedemption != nil {
+                    Button {
+                        store.joinInOfficialApp()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "paperplane.circle.fill")
+                                .font(.system(size: 18))
+                            Text("Join in the TestFlight app")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(Capsule().fill(Color.accentColor))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                }
 
                 if store.betas.isEmpty {
                     emptyState
@@ -76,7 +94,7 @@ struct TestFlightView: View {
                 Text("Unofficial TestFlight client")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
-                Text("Public invite codes work today. Enrolled-beta lists and device registration follow Apple's capture verification.")
+                Text("Public invite codes are verified live against Apple's join page; the official app then joins the beta with your Apple ID.")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.9))
                     .multilineTextAlignment(.leading)
@@ -134,7 +152,7 @@ struct TestFlightView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemBackground)))
             .padding(.horizontal, 16)
 
-            Text("Codes come from developers: testflight.apple.com/join/… links work too — the code is the last part.")
+            Text("Paste a code or a whole testflight.apple.com/join/… link — the code is read out of the link for you.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)

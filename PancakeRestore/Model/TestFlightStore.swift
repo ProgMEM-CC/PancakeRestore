@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // The UI-facing state for the TestFlight tab: redeemed betas (persisted),
 // the redemption and download flows, and the install hand-off.
@@ -19,6 +20,9 @@ final class TestFlightStore: ObservableObject {
     @Published var redeeming = false
     @Published var redeemError: String?
     @Published var statusText: String?
+    // The most recent successful redemption, kept so the "Join in TestFlight"
+    // hand-off button has a code to act on.
+    @Published private(set) var lastRedemption: TFInviteRedemption?
 
     // bundle ID -> live download progress for the app being downloaded.
     @Published private(set) var progress: [String: TFDownloadProgress] = [:]
@@ -35,7 +39,7 @@ final class TestFlightStore: ObservableObject {
         betas = Self.load()
     }
 
-    // MARK: Invite redemption (works today — the public API is live)
+    // MARK: Invite redemption (works today — the public join page is live)
 
     func redeem(code rawCode: String) async {
         let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -46,18 +50,33 @@ final class TestFlightStore: ObservableObject {
         defer { redeeming = false }
         do {
             let redemption = try await client.redeem(inviteCode: code)
-            if let index = betas.firstIndex(where: { $0.bundleId == redemption.app.bundleId }) {
+            lastRedemption = redemption
+            if let index = betas.firstIndex(where: { $0.id == redemption.app.id || (!$0.bundleId.isEmpty && $0.bundleId == redemption.app.bundleId) }) {
                 var updated = betas[index]
                 updated.latestBuild = redemption.app.latestBuild ?? updated.latestBuild
+                if updated.iconURL == nil { updated.iconURL = redemption.app.iconURL }
                 betas[index] = updated
             } else {
                 betas.insert(redemption.app, at: 0)
             }
-            statusText = "Joined \(redemption.app.name)"
+            statusText = "\(redemption.app.name) is a real, live beta. Joining it with your Apple ID happens in the official TestFlight app — Apple's one authenticated step."
             Haptics.success()
         } catch {
             Haptics.warning()
             redeemError = error.localizedDescription
+        }
+    }
+
+    // Hands the invite to the official TestFlight app, which is the only
+    // client Apple lets actually join a beta with an Apple ID. Falls back to
+    // Safari when the app isn't installed.
+    func joinInOfficialApp() {
+        guard let redemption = lastRedemption else { return }
+        let deepLink = TestFlightEndpoint.joinDeepLink(code: redemption.inviteCode)
+        UIApplication.shared.open(deepLink) { [webPage = TestFlightEndpoint.joinWebPage(code: redemption.inviteCode)] opened in
+            if !opened {
+                UIApplication.shared.open(webPage)
+            }
         }
     }
 

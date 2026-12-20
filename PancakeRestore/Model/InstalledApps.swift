@@ -69,6 +69,27 @@ enum InstalledApps {
         return false
     }
 
+    // The install-state probe WITHOUT the "installed by this tool" record —
+    // the system's own answer. Used to catch uninstalls: after the user
+    // deletes an app from the Home Screen the record still lists it, but
+    // LaunchServices (and the scheme probe) no longer do.
+    //   true   → the system sees the app; the record can be trusted.
+    //   false  → the system positively says it's gone; the record is stale.
+    //   nil    → no probe could answer (LaunchServices unavailable and no
+    //            known URL scheme); the record is kept rather than guessed at.
+    // MainActor because the scheme probe touches UIApplication.
+    @MainActor
+    static func verifyInstalled(_ bundleID: String) -> Bool? {
+        guard !bundleID.isEmpty else { return false }
+        if Self.copyApplicationURLs != nil {
+            return launchServicesInstalled(bundleID)
+        }
+        if let scheme = schemeCandidate(for: bundleID) {
+            return UIApplication.shared.canOpenURL(scheme)
+        }
+        return nil
+    }
+
     // Tries to bring the installed app to the front, like the App Store's OPEN.
     // MainActor because it touches UIApplication and the console log.
     @MainActor

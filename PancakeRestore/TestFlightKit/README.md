@@ -125,9 +125,17 @@ where required) and reconcile:
 - [ ] Whether the CDN URL is time-limited (re-request per download).
 - [ ] Range/Resume behaviour of the CDN if partial downloads should resume.
 
-### 5. Public invite API (already live)
-- [x] `GET https://testflight.apple.com/v3/invites/{code}` — verified:
-      answers JSON for valid codes, 404 for invalid ones.
-- [ ] Confirm the exact JSON keys of a *valid* invite response with one real
-      code (`app.name`, `app.icon`, `app.bundleId`, optional build object) and
-      update `parseInvite`'s key lists if they differ.
+### 5. Public invite redemption (verified live, 2026-12)
+- [x] `GET https://testflight.apple.com/join/{code}` — verified with a real
+      code (5ek6GU1E / "OpenChamber"): valid → HTTP 200, app name in the
+      title ("Join the {App} beta - TestFlight - Apple"), icon in `og:image`,
+      "Available on iOS" in `og:description`; invalid → HTTP 404.
+- [x] `GET /v1|v2|v3/invites/{code}` — verified **dead**: the generic
+      daiquiri 404, byte-identical to a bogus path. Redemption parses the
+      join page instead (`TestFlightClient.parseJoinPage`).
+- [x] Joining the beta with an Apple ID happens in the official app via
+      `itms-testflight://testflight.apple.com/join/{code}`
+      (`TestFlightEndpoint.joinDeepLink`), Safari page as fallback.
+- [ ] With a proxy capture, confirm private (email-list) invites phrase the
+      page title differently ("Join to beta test …") and widen
+      `appName(fromTitle:)` if so.

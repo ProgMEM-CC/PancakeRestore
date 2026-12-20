@@ -53,54 +53,51 @@ struct StoryCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        // The whole card opens the product page, like tapping a Today story
-        // in the store. The Get/Open pill inside stays its own button, so
-        // tapping it acts without navigating.
-        Button {
-            model.choose(app)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(eyebrow)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.blue)
-                Text(app.title)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(subhead ?? (app.developer.isEmpty ? "App Store" : app.developer))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        // One tap surface for the whole card (title, artwork, the strip at
+        // the bottom), with the Get/Open pill as a sibling button — nesting
+        // the pill inside a card Button made the big cards eat taps on iOS,
+        // so the card now uses a tap gesture and only the pill is a Button.
+        VStack(alignment: .leading, spacing: 8) {
+            Text(eyebrow)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color.blue)
+            Text(app.title)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(subhead ?? (app.developer.isEmpty ? "App Store" : app.developer))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
 
-                ZStack(alignment: .bottomLeading) {
-                    artwork
-                    LinearGradient(
-                        colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)],
-                        startPoint: .center, endPoint: .bottom)
-                    HStack(spacing: 10) {
-                        AppIcon(url: app.artworkURL, size: 40)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(app.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Text(captionLine)
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        StoreActionPill(app: app)
+            ZStack(alignment: .bottomLeading) {
+                artwork
+                LinearGradient(
+                    colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)],
+                    startPoint: .center, endPoint: .bottom)
+                HStack(spacing: 10) {
+                    AppIcon(url: app.artworkURL, size: 40)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(app.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(captionLine)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
                     }
-                    .padding(14)
+                    Spacer(minLength: 8)
+                    StoreActionPill(app: app)
                 }
-                .frame(height: 300)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(Rectangle())
+                .padding(14)
             }
+            .frame(height: 300)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.light(); model.choose(app) }
         .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
             model.toggleFavourite(app)
         }
@@ -183,37 +180,36 @@ struct TodayView: View {
     @ViewBuilder
     private var updateCard: some View {
         if updates.showBanner, let release = updates.available {
-            Button {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PancakeRestore \(release.version)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("You have \(UpdateChecker.currentVersion). Update through AltStore, SideStore or the release page.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    updates.dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [Color(red: 0.0, green: 0.48, blue: 1.0), Color(red: 0.0, green: 0.32, blue: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .contentShape(Rectangle())
+            .onTapGesture {
                 if let url = URL(string: "https://github.com/alishat0/PancakeRestore/releases/latest") {
                     UIApplication.shared.open(url)
                 }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(.white)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("PancakeRestore \(release.version)")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                        Text("You have \(UpdateChecker.currentVersion). Update through AltStore, SideStore or the release page.")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.9))
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 0)
-                    Button {
-                        updates.dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [Color(red: 0.0, green: 0.48, blue: 1.0), Color(red: 0.0, green: 0.32, blue: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)))
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -389,13 +385,11 @@ struct MiniAppCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        // The whole card opens the product page (icon, title and subtitle —
+        // the strip used to go dead outside the little icon button); the
+        // pill stays its own button.
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                model.choose(app)
-            } label: {
-                AppIcon(url: app.artworkURL, size: 100)
-            }
-            .buttonStyle(.plain)
+            AppIcon(url: app.artworkURL, size: 100)
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.title)
                     .font(.caption.weight(.semibold))
@@ -410,6 +404,8 @@ struct MiniAppCard: View {
             StoreActionPill(app: app)
         }
         .frame(width: 100)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.light(); model.choose(app) }
         .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
             model.toggleFavourite(app)
         }
@@ -667,39 +663,37 @@ struct ChartRow: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Button {
-            model.choose(app.summary)
-        } label: {
-            HStack(spacing: 12) {
-                Text("\(rank)")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+        // One tap surface for the row; the pill is a sibling button, not a
+        // Button inside a Button.
+        HStack(spacing: 12) {
+            Text("\(rank)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 24, alignment: .trailing)
+            AppIcon(url: app.artworkURL, size: 52)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.name)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(app.developer.isEmpty ? "App Store" : app.developer)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 24, alignment: .trailing)
-                AppIcon(url: app.artworkURL, size: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.name)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(app.developer.isEmpty ? "App Store" : app.developer)
-                        .font(.caption)
+                    .lineLimit(1)
+                if !app.category.isEmpty {
+                    Text(app.category)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    if !app.category.isEmpty {
-                        Text(app.category)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
                 }
-                Spacer(minLength: 8)
-                StoreActionPill(app: app.summary)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            Spacer(minLength: 8)
+            StoreActionPill(app: app.summary)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.light(); model.choose(app.summary) }
         .storeContextMenu(app.summary, isFavourite: model.isFavourite(app.summary)) {
             model.toggleFavourite(app.summary)
         }

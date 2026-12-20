@@ -130,17 +130,21 @@ public struct TFBuild: Codable, Sendable, Identifiable, Equatable {
     }
 }
 
-// The answer to redeeming a public invite code: the beta app plus, when
-// Apple includes it in the response, the currently offered build.
+// The answer to redeeming a public invite code: the beta app plus what the
+// public join page reveals about it (the join page carries no build data —
+// builds appear once the authenticated list is wired to a proxy capture).
 public struct TFInviteRedemption: Codable, Sendable, Equatable {
     public var app: TFBetaApp
     public var inviteCode: String
     public var alreadyRedeemed: Bool
+    // The page's availability line ("Available on iOS") when present.
+    public var availability: String
 
-    public init(app: TFBetaApp, inviteCode: String, alreadyRedeemed: Bool = false) {
+    public init(app: TFBetaApp, inviteCode: String, alreadyRedeemed: Bool = false, availability: String = "") {
         self.app = app
         self.inviteCode = inviteCode
         self.alreadyRedeemed = alreadyRedeemed
+        self.availability = availability
     }
 }
 

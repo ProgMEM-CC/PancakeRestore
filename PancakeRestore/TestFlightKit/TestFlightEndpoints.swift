@@ -5,13 +5,18 @@ import Foundation
 // Every TestFlight request URL lives here so proxy captures (Proxyman /
 // Charles) only have to be reconciled in one place.
 //
-// VERIFIED (live probe, HTTP 404 "Not Found" body for invalid codes — the
-// route exists and answers JSON for valid ones):
-//   GET https://testflight.apple.com/v3/invites/{code}
+// VERIFIED live (2026-12, against https://testflight.apple.com/join/5ek6GU1E):
+//   GET https://testflight.apple.com/join/{code}
+//     • valid code   → HTTP 200, HTML page titled "Join the {App} beta -
+//       TestFlight - Apple" with the app icon in og:image and "Available on
+//       iOS" in og:description.
+//     • invalid code → HTTP 404 with a "Not Found" HTML body.
+//   GET https://testflight.apple.com/v3/invites/{code} (and /v1, /v2, /api…)
+//     → the generic daiquiri 404, byte-identical to a bogus path: those JSON
+//     routes do not exist. The join page is the only unauthenticated surface.
 //
 // TODO: Verify via proxy capture — the authenticated in-app traffic. Capture
-// the official TestFlight app (or the web join flow) with a proxy, then fill
-// in:
+// the official TestFlight app with a proxy, then fill in:
 //   1. The authenticated base host below (tf-oec / tf-nc / xp — pick what
 //      the app actually contacts for tester records).
 //   2. The device-registration path + JSON payload keys.
@@ -41,22 +46,39 @@ public enum TestFlightEndpoint: Sendable {
 
     // MARK: Public invite redemption (verified)
 
-    // GET /v3/invites/{code} — public, no authentication. Answers JSON with
-    // the beta app's metadata (and, for app-store-page invites, the offered
-    // build). An invalid code answers 404 with an HTML "Not Found" body.
-    // The code is percent-encoded so stray characters can't crash the URL
-    // build; Apple answers 404 for anything that isn't a real code.
+    // GET /join/{code} — public, no authentication, verified live. A valid
+    // code answers HTTP 200 with the interstitial HTML (app name in the
+    // title, icon in og:image); an invalid one answers 404 with a "Not
+    // Found" body. The code is percent-encoded so stray characters can't
+    // break the URL; Apple answers 404 for anything that isn't a real code.
     public static func inviteRedemption(code: String) -> URLRequest {
-        let encoded = code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? code
-        var request = URLRequest(url: URL(string: "\(TestFlightConfig.publicBase)/v3/invites/\(encoded)")!)
+        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.publicBase)/join/\(encoded)")!)
         request.httpMethod = "GET"
         request.timeoutInterval = TestFlightConfig.requestTimeout
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        // The web join flow sets these; keeping them identical avoids
-        // bot-filtering differences.
+        // The join page is a website; asking as Safari on iOS keeps Apple's
+        // bot filtering from answering differently than it would in the wild.
+        request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         request.setValue(
-            "TestFlightKit/1.0 (https://testflight.apple.com)", forHTTPHeaderField: "User-Agent")
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+            forHTTPHeaderField: "User-Agent")
         return request
+    }
+
+    // The link the official TestFlight app handles for a public invite —
+    // opening it joins the beta with the signed-in Apple ID, which is the
+    // one step Apple only exposes through their own authenticated client.
+    public static func joinDeepLink(code: String) -> URL {
+        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
+        return URL(string: "itms-testflight://testflight.apple.com/join/\(encoded)")!
+    }
+
+    // The same invite in Safari, the fallback when the official app isn't
+    // installed on this device.
+    public static func joinWebPage(code: String) -> URL {
+        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
+        return URL(string: "\(TestFlightConfig.publicBase)/join/\(encoded)")!
     }
 
     // MARK: Authenticated tester flows (scaffolded — TODO: Verify via proxy capture)

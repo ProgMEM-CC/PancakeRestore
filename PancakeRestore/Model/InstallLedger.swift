@@ -35,6 +35,22 @@ final class InstallLedger: ObservableObject {
         UserDefaults.standard.set(installedBundleIDs.sorted(), forKey: Self.key)
     }
 
+    // Drops entries the system says are no longer installed. Runs when the
+    // app comes back to the foreground: this is when the user could have
+    // deleted an app from the Home Screen, and it's the moment every
+    // observing OPEN pill flips to the App Store's cloud/GET state without
+    // the user having to leave the page. Bundles the probe can't answer for
+    // (no LaunchServices and no known URL scheme) are kept.
+    func reconcile() {
+        // Iterate a snapshot: forget() mutates the live set.
+        let snapshot = installedBundleIDs
+        for bundleID in snapshot {
+            guard let installed = InstalledApps.verifyInstalled(bundleID), !installed else { continue }
+            forget(bundleID)
+            ConsoleLog.shared.add("\(bundleID) is no longer installed; showing the download button again")
+        }
+    }
+
     func contains(_ bundleID: String) -> Bool {
         installedBundleIDs.contains(bundleID)
     }
