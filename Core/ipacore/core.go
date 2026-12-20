@@ -44,6 +44,8 @@ type core struct {
         store    appstore.AppStore
         keychain *fileKeychain
         jar      *cookiejar.Jar
+        machine  *deviceMachine
+        tf       *tfClient
 }
 
 var (
@@ -98,6 +100,7 @@ func initialise(cfg initConfig) error {
                 return err
         }
 
+
         jar, err := cookiejar.New(&cookiejar.Options{Filename: filepath.Join(cfg.StateDirectory, "cookies")})
         if err != nil {
                 return fmt.Errorf("open cookie jar: %w", err)
@@ -114,6 +117,7 @@ func initialise(cfg initConfig) error {
                 }),
                 keychain: keychain,
                 jar:      jar,
+                machine:  machine,
         }
         currentMu.Unlock()
 
@@ -122,7 +126,7 @@ func initialise(cfg initConfig) error {
 
 func dispatch(op int64, method string, raw []byte) (any, error) {
         started := time.Now()
-        quiet := method == "versionMetadata" || method == "accountInfo" || method == "packageInfo"
+        quiet := method == "versionMetadata" || method == "accountInfo" || method == "packageInfo" || method == "testflightApps"
 
         if !quiet {
                 logInfo("%s: started", method)
@@ -259,6 +263,29 @@ func run(op int64, method string, raw []byte) (any, error) {
                 }
 
                 return nil, c.configureDownloader(args)
+        case "testflightResolve":
+                var args testFlightResolveArgs
+                if err := json.Unmarshal(raw, &args); err != nil {
+                        return nil, err
+                }
+
+                return c.testflightResolve(ctx, args)
+        case "testflightJoin":
+                var args testFlightResolveArgs
+                if err := json.Unmarshal(raw, &args); err != nil {
+                        return nil, err
+                }
+
+                return c.testflightJoin(ctx, args)
+        case "testflightApps":
+                return c.testflightApps(ctx)
+        case "testflightDownload":
+                var args testFlightDownloadArgs
+                if err := json.Unmarshal(raw, &args); err != nil {
+                        return nil, err
+                }
+
+                return c.testflightDownload(ctx, op, args)
         default:
                 return nil, fmt.Errorf("unknown method %q", method)
         }

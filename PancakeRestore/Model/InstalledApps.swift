@@ -6,12 +6,18 @@ import Darwin
 // show the App Store's OPEN pill for installed apps, a cloud icon for apps the
 // Apple ID owns but hasn't installed, and GET for everything else.
 //
-// iOS has no public "is this app installed" API, so three layers are tried:
+// iOS has no public "is this app installed" API, so four layers are tried:
 //   1. LaunchServices: LSCopyApplicationURLsForBundleIdentifier answers for any
 //      bundle ID on the device (dynamically linked, so it also works on hosts
 //      where the symbol is missing).
-//   2. Apps that were installed from PancakeRestore's own install server.
-//   3. A scheme whitelist for the most popular apps via canOpenURL.
+//   2. LSApplicationWorkspace's installed list (private, but available to
+//      sideloaded apps) — the fallback when (1) can't answer.
+//   3. Apps that were installed from PancakeRestore's own install server.
+//   4. A scheme whitelist for the most popular apps via canOpenURL.
+//
+// The record (3) is only trusted while no system probe contradicts it. When
+// every probe is unavailable the app is treated as NOT installed: a wrong
+// cloud icon is far less annoying than a wrong OPEN.
 enum InstalledApps {
     private static let recordKey = "installedByPancakeRestore"
 
@@ -64,19 +70,25 @@ enum InstalledApps {
     static func isInstalled(_ bundleID: String) -> Bool {
         guard !bundleID.isEmpty else { return false }
         if launchServicesInstalled(bundleID) { return true }
-        if UserDefaults.standard.stringArray(forKey: recordKey)?.contains(bundleID) == true { return true }
+        if workspaceInstalled(bundleID) { return true }
         if let scheme = schemeCandidate(for: bundleID), UIApplication.shared.canOpenURL(scheme) { return true }
+        // The record can only speak when no system probe is available to
+        // contradict it — otherwise an app deleted from the Home Screen would
+        // keep promising OPEN forever.
+        if !systemProbeAvailable { return record().contains(bundleID) }
         return false
     }
 
     // The install-state probe WITHOUT the "installed by this tool" record —
     // the system's own answer. Used to catch uninstalls: after the user
     // deletes an app from the Home Screen the record still lists it, but
-    // LaunchServices (and the scheme probe) no longer do.
+    // LaunchServices (and the workspace list, and the scheme probe) no longer
+    // do.
     //   true   → the system sees the app; the record can be trusted.
     //   false  → the system positively says it's gone; the record is stale.
-    //   nil    → no probe could answer (LaunchServices unavailable and no
-    //            known URL scheme); the record is kept rather than guessed at.
+    //   nil    → no probe could answer (LaunchServices unavailable, no
+    //            workspace list and no known URL scheme); the record is kept
+    //            rather than guessed at.
     // MainActor because the scheme probe touches UIApplication.
     @MainActor
     static func verifyInstalled(_ bundleID: String) -> Bool? {
@@ -84,10 +96,18 @@ enum InstalledApps {
         if Self.copyApplicationURLs != nil {
             return launchServicesInstalled(bundleID)
         }
+        if workspaceAvailable {
+            return workspaceInstalled(bundleID)
+        }
         if let scheme = schemeCandidate(for: bundleID) {
             return UIApplication.shared.canOpenURL(scheme)
         }
         return nil
+    }
+
+    // Whether any system-level probe exists on this host at all.
+    private static var systemProbeAvailable: Bool {
+        Self.copyApplicationURLs != nil || workspaceAvailable
     }
 
     // Tries to bring the installed app to the front, like the App Store's OPEN.
@@ -128,6 +148,51 @@ enum InstalledApps {
         return array.count > 0
     }
 
+    // MARK: LSApplicationWorkspace fallback
+
+    // The private workspace list answers for every app registered with
+    // LaunchServices, including itms-services installs, and keeps working on
+    // hosts where the LSCopyApplicationURLsForBundleIdentifier export is
+    // missing. The full list is expensive, so it is cached for a few seconds
+    // per query burst.
+    private static let workspaceAvailable: Bool = {
+        NSClassFromString("LSApplicationWorkspace") != nil
+    }()
+
+    private static let workspaceLock = NSLock()
+    private static var workspaceCache: (bundleIDs: Set<String>, stamp: Date)?
+    private static let workspaceCacheLifetime: TimeInterval = 3
+
+    private static func workspaceInstalled(_ bundleID: String) -> Bool {
+        guard workspaceAvailable else { return false }
+
+        let now = Date()
+        workspaceLock.lock()
+        if let cache = workspaceCache, now.timeIntervalSince(cache.stamp) < workspaceCacheLifetime {
+            workspaceLock.unlock()
+
+            return cache.bundleIDs.contains(bundleID)
+        }
+        workspaceLock.unlock()
+
+        var bundleIDs = Set<String>()
+        if let workspace = NSClassFromString("LSApplicationWorkspace")?.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue(),
+           let proxies = workspace.perform(NSSelectorFromString("installedApps"))?.takeUnretainedValue() as? [NSObject] {
+            for proxy in proxies {
+                if let identifier = proxy.perform(NSSelectorFromString("applicationIdentifier"))?.takeUnretainedValue() as? String,
+                   !identifier.isEmpty {
+                    bundleIDs.insert(identifier)
+                }
+            }
+        }
+
+        workspaceLock.lock()
+        workspaceCache = (bundleIDs, now)
+        workspaceLock.unlock()
+
+        return bundleIDs.contains(bundleID)
+    }
+
     // LSCopyApplicationURLsForBundleIdentifier(CFStringRef, CFErrorRef*) ->
     // CFArrayRef, resolved at runtime so older hosts or odd SDKs don't break
     // the build.
@@ -139,4 +204,11 @@ enum InstalledApps {
         guard let symbol = dlsym(framework, "LSCopyApplicationURLsForBundleIdentifier") else { return nil }
         return unsafeBitCast(symbol, to: (@convention(c) (CFString, UnsafeMutablePointer<CFError?>?) -> Unmanaged<CFArray>?).self)
     }()
+
+    // The persisted record of bundles this tool installed. The ledger owns
+    // the live copy; this reads the same UserDefaults key directly so the
+    // probe layer never has to reach into MainActor-published state.
+    private static func record() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: recordKey) ?? [])
+    }
 }

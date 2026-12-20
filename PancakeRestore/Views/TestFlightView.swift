@@ -1,124 +1,104 @@
 import SwiftUI
 
-// The dedicated TestFlight tab: an airplane-blue page where public invite
-// codes are redeemed today, and the Apple ID's enrolled betas, device
-// registration and build downloads plug in as the kit's endpoints come
-// alive. The layout mirrors the store's pages: large title, grouped cards,
-// App Store pills.
+// The dedicated TestFlight tab, laid out like the App Store: a large title,
+// an invite field that joins betas with the signed-in Apple ID, and the
+// enrolled-beta list split the way the official TestFlight app splits it —
+// Testing and Previously Tested — with the same action pills the store rows
+// use (progress ring, INSTALL, OPEN, cloud download).
+//
+// Every step behind this UI is real: the Go core talks to Apple's TestFlight
+// service with the signed-in Apple ID's session (resolve → accept → catalog →
+// FairPlay download), so an invite like testflight.apple.com/join/AbCdEf12
+// joins the beta right here and its builds install straight onto this device.
 @MainActor
 struct TestFlightView: View {
+    @EnvironmentObject private var model: AppModel
     @ObservedObject private var store = TestFlightStore.shared
     @ObservedObject private var ledger = InstallLedger.shared
     @State private var inviteCode = ""
+
+    private var testingApps: [TFBetaApp] { store.betas.filter(\.isTesting) }
+    private var pastApps: [TFBetaApp] { store.betas.filter { !$0.isTesting } }
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("TestFlight")
                 .navigationBarTitleDisplayMode(.large)
-        }
-    }
-
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                statusBanner
-                inviteCard
-
-                if let error = store.redeemError {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 16)
-                }
-                if let message = store.statusText {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
-                }
-                if store.lastRedemption != nil {
-                    Button {
-                        store.joinInOfficialApp()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "paperplane.circle.fill")
-                                .font(.system(size: 18))
-                            Text("Join in the TestFlight app")
-                                .font(.subheadline.weight(.semibold))
+                .toolbar {
+                    if store.loadingList {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            ProgressView().controlSize(.small)
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(Capsule().fill(Color.accentColor))
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
                 }
-
-                if store.betas.isEmpty {
-                    emptyState
-                } else {
-                    betasSection
-                }
-
-                if let error = store.downloadError {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 16)
-                }
-
-                MadeByFooter()
-                    .padding(.bottom, 24)
-            }
-            .padding(.top, 8)
         }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.account == nil {
+            signedOut
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    inviteCard
+                    outcomeBanners
+                    betasSections
+                    MadeByFooter()
+                        .padding(.bottom, 24)
+                }
+                .padding(.top, 8)
+            }
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .readableWidth(background: Color(.systemGroupedBackground))
+            .refreshable {
+                await store.refreshApps()
+            }
+            .task {
+                await store.refreshApps()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                // Apps may have been installed or removed (official TestFlight
+                // app, Home Screen) while the user was away.
+                InstallLedger.shared.reconcile()
+            }
+        }
+    }
+
+    // MARK: Signed out
+
+    private var signedOut: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "paperplane")
+                .font(.system(size: 44))
+                .foregroundStyle(.secondary)
+            Text("TestFlight needs your Apple ID")
+                .font(.title3.weight(.semibold))
+            Text("Sign in with the same Apple ID you use in the store tab, and you can join betas from invite links and install their builds right here.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .readableWidth(background: Color(.systemGroupedBackground))
-        .refreshable {
-            // The enrolled-beta list is pending capture; refresh only
-            // re-redeems a pasted code, which the public API serves today.
-            if !inviteCode.isEmpty { await store.redeem(code: inviteCode) }
-        }
     }
 
-    // MARK: Status + invite entry
-
-    private var statusBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "paperplane.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(.white)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Unofficial TestFlight client")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                Text("Public invite codes are verified live against Apple's join page; the official app then joins the beta with your Apple ID.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.9))
-                    .multilineTextAlignment(.leading)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(
-            LinearGradient(colors: [Color(red: 0.15, green: 0.35, blue: 1.0), Color(red: 0.0, green: 0.15, blue: 0.75)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .padding(.horizontal, 16)
-    }
+    // MARK: Invite entry
 
     private var inviteCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Redeem an invite")
+            Text("Join a beta")
                 .font(.title2.weight(.bold))
                 .padding(.horizontal, 16)
             HStack(spacing: 8) {
-                TextField("Invite code, e.g. AbC12dEf", text: $inviteCode)
-                    .textInputAutocapitalization(.none)
+                TextField("Invite code or link", text: $inviteCode)
+                    .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
                     .submitLabel(.go)
-                    .onSubmit { Task { await store.redeem(code: inviteCode) } }
+                    .onSubmit { Task { await store.join(inviteCode) } }
                 if !inviteCode.isEmpty {
                     Button {
                         inviteCode = ""
@@ -130,66 +110,98 @@ struct TestFlightView: View {
                 } else if UIPasteboard.general.hasStrings {
                     Button {
                         inviteCode = UIPasteboard.general.string ?? ""
-                        Task { await store.redeem(code: inviteCode) }
+                        Task { await store.join(inviteCode) }
                     } label: {
                         Image(systemName: "doc.on.clipboard")
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                 }
-                StorePillButton(title: store.redeeming ? "" : "Redeem") {
-                    Task { await store.redeem(code: inviteCode) }
+                StorePillButton(title: store.joining ? "" : "Join") {
+                    Task { await store.join(inviteCode) }
                 }
                 .overlay {
-                    if store.redeeming {
+                    if store.joining {
                         ProgressView().controlSize(.small)
                     }
                 }
-                .disabled(store.redeeming)
+                .disabled(store.joining)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemBackground)))
             .padding(.horizontal, 16)
 
-            Text("Paste a code or a whole testflight.apple.com/join/… link — the code is read out of the link for you.")
+            Text("Paste a code or a whole testflight.apple.com/join/… link — the beta is joined with your Apple ID right here.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
         }
     }
 
-    // MARK: Empty state
+    // MARK: Outcome banners
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "paperplane")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("No betas yet")
-                .font(.title3.weight(.semibold))
-            Text("Paste a public invite code above to join a beta. Builds you download install straight onto this device, like the App Store's.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+    @ViewBuilder
+    private var outcomeBanners: some View {
+        if let error = store.joinError {
+            banner(text: error, style: .error)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 42)
+        if let message = store.joinedMessage {
+            banner(text: message, style: .success)
+        }
+        if let listError = store.listError {
+            banner(text: listError, style: .error)
+        }
+        if let downloadError = store.downloadError {
+            banner(text: downloadError.message, style: .error)
+                .onTapGesture { store.downloadError = nil }
+        }
     }
 
-    // MARK: Beta list
+    private func banner(text: String, style: BannerStyle) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: style == .error ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(style == .error ? Color.orange : Color.green)
+                .padding(.top, 2)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(style == .error ? Color.primary : Color.primary)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.systemBackground)))
+        .padding(.horizontal, 16)
+    }
 
-    private var betasSection: some View {
+    private enum BannerStyle { case error, success }
+
+    // MARK: Beta sections
+
+    @ViewBuilder
+    private var betasSections: some View {
+        if store.betas.isEmpty {
+            emptyState
+        } else {
+            if !testingApps.isEmpty {
+                section(title: "Testing", apps: testingApps)
+            }
+            if !pastApps.isEmpty {
+                section(title: "Previously Tested", apps: pastApps)
+            }
+        }
+    }
+
+    private func section(title: String, apps: [TFBetaApp]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(store.betas.count == 1 ? "1 beta" : "\(store.betas.count) betas")
+            Text("\(title) · \(apps.count)")
                 .font(.title2.weight(.bold))
                 .padding(.horizontal, 16)
 
             VStack(spacing: 0) {
-                ForEach(Array(store.betas.enumerated()), id: \.element.id) { index, app in
+                ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                     betaRow(app)
-                    if index < store.betas.count - 1 {
+                    if index < apps.count - 1 {
                         AppStoreDivider(inset: 16 + 56 + 12)
                     }
                 }
@@ -199,15 +211,35 @@ struct TestFlightView: View {
         }
     }
 
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "paperplane")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+            Text("No betas yet")
+                .font(.title3.weight(.semibold))
+            Text("Paste an invite link above to join a beta with your Apple ID. Its builds install straight onto this device, like the App Store's.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 42)
+    }
+
+    // MARK: Rows
+
     private func betaRow(_ app: TFBetaApp) -> some View {
         HStack(spacing: 12) {
-            AppIcon(url: app.iconURL, size: 56)
+            AppIcon(url: store.artworkURL(for: app), size: 56)
+                .task { store.loadArtwork(for: app) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name)
                     .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(app.developer.isEmpty ? app.bundleId : app.developer)
+                Text(app.developer ?? app.bundleId ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -220,44 +252,58 @@ struct TestFlightView: View {
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .contextMenu {
+            if let build = app.build, !build.whatsNew.isNilOrEmpty {
+                Button {
+                    UIPasteboard.general.string = build.whatsNew
+                } label: {
+                    Label("Copy What's New", systemImage: "doc.on.doc")
+                }
+            }
             Button(role: .destructive) {
                 store.remove(app)
             } label: {
-                Label("Remove beta", systemImage: "trash")
+                Label("Remove from list", systemImage: "trash")
             }
         }
     }
 
     @ViewBuilder
     private func buildLine(_ app: TFBetaApp) -> some View {
-        if let build = app.latestBuild, build.isActive {
+        if let build = app.build, build.isActive {
             HStack(spacing: 6) {
                 Text("Build \(build.displayVersion)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let size = build.sizeText {
+                    Text("· \(size)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if let days = build.daysUntilExpiry {
                     Text("· \(days)d left")
                         .font(.caption)
                         .foregroundStyle(days <= 7 ? Color.orange : .secondary)
                 }
             }
-        } else if app.latestBuild != nil {
-            Text("Latest build expired")
+            .lineLimit(1)
+        } else if let build = app.build {
+            Text("Build \(build.displayVersion) expired")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Build info pending capture verification")
+            Text("No active build")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
-    // The row's action pill, following the store's states: progress ring with
-    // a stop square while downloading, INSTALL when the .ipa is ready, OPEN
-    // once the app is on the device, DOWNLOAD for an active build.
+    // The row's action pill, with the store's exact states: progress ring
+    // with a stop square while downloading, INSTALL for a finished .ipa,
+    // OPEN for an installed app (installed here or by the official app),
+    // and the blue Download for an active build.
     @ViewBuilder
     private func betaAction(_ app: TFBetaApp) -> some View {
-        if let value = store.progress[app.bundleId] {
+        if let value = store.progress[app.appId] {
             HStack(spacing: 6) {
                 Button {
                     store.cancelDownload(app)
@@ -283,23 +329,39 @@ struct TestFlightView: View {
                         .foregroundStyle(Color.blue)
                 }
             }
-        } else if ledger.contains(app.bundleId) {
+        } else if installedNow(app) {
             StorePillButton(title: "Open", filled: false) {
-                InstalledApps.openApp(app.bundleId)
+                InstalledApps.openApp(app.bundleId ?? "")
             }
-        } else if store.downloaded[app.bundleId] != nil {
+        } else if store.downloaded[app.appId] != nil {
             StorePillButton(title: "Install", systemImage: "arrow.down.app") {
-                Task { await store.install(app) }
+                store.install(app)
             }
-        } else if let build = app.latestBuild, build.isActive {
+        } else if let build = app.build, build.isActive {
             StorePillButton(title: "Download") {
                 store.download(app)
             }
         } else {
-            StorePillButton(title: "N/A", filled: false) {
-                store.downloadError = TestFlightError.manifestUnavailable(
-                    "no active build is published for this beta right now").localizedDescription
-            }
+            StorePillButton(title: "N/A", filled: false) {}
+        }
+    }
+
+    // Installed on this device: either PancakeRestore installed it (the
+    // ledger publishes, so the pill flips the moment an install starts) or
+    // the system probe sees it (covers betas installed by the official
+    // TestFlight app).
+    private func installedNow(_ app: TFBetaApp) -> Bool {
+        let bundleID = app.bundleId ?? ""
+        guard !bundleID.isEmpty else { return false }
+        return ledger.contains(bundleID) || InstalledApps.isInstalled(bundleID)
+    }
+}
+
+private extension Optional where Wrapped == String {
+    var isNilOrEmpty: Bool {
+        switch self {
+        case nil: return true
+        case let value?: return value.isEmpty
         }
     }
 }

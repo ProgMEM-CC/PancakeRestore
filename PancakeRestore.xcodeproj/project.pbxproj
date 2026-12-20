@@ -15,7 +15,6 @@
                         isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
                         membershipExceptions = (
                                 Info.plist,
-                                TestFlightKit/README.md,
                         );
                         target = 715268DB2D0B5D533EF7F8C8 /* PancakeRestore */;
                 };

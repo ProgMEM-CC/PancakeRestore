@@ -78,6 +78,10 @@ struct DownloadsView: View {
             }
             .onAppear(perform: reload)
             .onChange(of: model.downloadsRevision) { _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: .pancakeDownloadsChanged)) { _ in
+                // TestFlight downloads land in the same IPAs directory.
+                reload()
+            }
             .refreshable { reload() }
             .alert("Delete all downloads?", isPresented: $confirmDeleteAll) {
                 Button("Delete All", role: .destructive) { deleteAll() }
