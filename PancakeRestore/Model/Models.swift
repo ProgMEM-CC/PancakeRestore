@@ -38,6 +38,14 @@ struct DownloadedPackage: Decodable {
     var name: String
 }
 
+// The developer page opened from a product page's DEVELOPER cell.
+struct DeveloperPage: Identifiable, Equatable {
+    var name: String
+    var apps: [AppSummary]
+
+    var id: String { name }
+}
+
 struct AppQuery: Encodable, Equatable {
     var appId: Int64 = 0
     var bundleId: String = ""

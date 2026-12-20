@@ -144,21 +144,28 @@ struct TestFlightView: View {
     @ViewBuilder
     private var outcomeBanners: some View {
         if let error = store.joinError {
-            banner(text: error, style: .error)
+            banner(text: error, style: .error) {
+                store.clearJoinOutcome()
+            }
         }
         if let message = store.joinedMessage {
-            banner(text: message, style: .success)
+            banner(text: message, style: .success) {
+                store.clearJoinOutcome()
+            }
         }
         if let listError = store.listError {
-            banner(text: listError, style: .error)
+            banner(text: listError, style: .error) {
+                store.clearListError()
+            }
         }
         if let downloadError = store.downloadError {
-            banner(text: downloadError.message, style: .error)
-                .onTapGesture { store.downloadError = nil }
+            banner(text: downloadError.message, style: .error) {
+                store.clearDownloadError()
+            }
         }
     }
 
-    private func banner(text: String, style: BannerStyle) -> some View {
+    private func banner(text: String, style: BannerStyle, dismiss: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: style == .error ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.footnote)
@@ -166,8 +173,16 @@ struct TestFlightView: View {
                 .padding(.top, 2)
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(style == .error ? Color.primary : Color.primary)
+                .foregroundStyle(Color.primary)
             Spacer(minLength: 0)
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.systemBackground)))
@@ -223,6 +238,12 @@ struct TestFlightView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
+            Button("Refresh") {
+                Task { await store.refreshApps() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.blue)
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 42)

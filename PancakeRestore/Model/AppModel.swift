@@ -67,6 +67,11 @@ final class AppModel: ObservableObject {
     // "More by …" carousel.
     @Published var moreByDeveloper: [AppSummary] = []
 
+    // The developer page the product page's DEVELOPER cell opens: the
+    // developer's name plus their apps, found with Apple's public search.
+    @Published var developer: DeveloperPage?
+    @Published var loadingDeveloper = false
+
     @Published var account: Account?
     @Published var checkedAccount = false
     @Published var signingIn = false
@@ -165,8 +170,33 @@ final class AppModel: ObservableObject {
     }
 
     func refreshAccount() async {
-        account = try? await core.call("accountInfo", as: Account.self)
-        checkedAccount = true
+        // One retry: the very first call can land while the device is still
+        // settling after unlock, and a transient failure must never look like
+        // a signed-out session (which would show the sign-in form again).
+        for attempt in 0..<2 {
+            do {
+                account = try await core.call("accountInfo", as: Account.self)
+                keychainCorrupt = false
+                checkedAccount = true
+                return
+            } catch let error as CoreError where error.kind == "keychainCorrupt" {
+                // The core's sign-in data can no longer be decrypted (for
+                // example after a backup restore). Show the sign-in form with
+                // its repair button instead of a plain, misleading one.
+                keychainCorrupt = true
+                account = nil
+                checkedAccount = true
+                return
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(for: .seconds(1))
+                    continue
+                }
+                account = nil
+                checkedAccount = true
+                return
+            }
+        }
     }
 
     func signIn(email: String, password: String, code: String) async {
@@ -497,6 +527,31 @@ final class AppModel: ObservableObject {
         .map { $0 }
     }
 
+    // The product page's DEVELOPER cell: opens the developer's own page,
+    // filled with their apps from Apple's public search (the name-match
+    // filter keeps wrong-guess results out, exactly like "More by …").
+    func openDeveloper(name: String) async {
+        let developer = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !developer.isEmpty, loadingDeveloper == false else { return }
+        loadingDeveloper = true
+        defer { loadingDeveloper = false }
+
+        // The page opens at once with the name; the rows fill in as the
+        // search answers, the way the store's artist page does.
+        developer = DeveloperPage(name: developer, apps: [])
+
+        let results = (try? await AppDirectory.search(developer, region: region, platform: platform)) ?? []
+        guard self.developer?.name == developer else { return }
+        self.developer?.apps = results.filter { app in
+            app.developer.caseInsensitiveCompare(developer) == .orderedSame
+        }
+    }
+
+    func closeDeveloper() {
+        developer = nil
+        loadingDeveloper = false
+    }
+
     private func fetchVersions(_ request: AppQuery) async throws -> VersionList {
         try await core.call("listVersions", request, as: VersionList.self)
     }
@@ -504,11 +559,20 @@ final class AppModel: ObservableObject {
     // The App Store's GET button: acquires the licence for a free app the
     // Apple ID has never downloaded, then loads the versions so the downgrade
     // options stay available. Paid apps are never bought.
+    //
+    // The working state is tracked in directWorking (the same flag the store
+    // rows' GET pill uses), which deliberately survives closeApp: leaving the
+    // page mid-GET must not make the pill look idle while the work continues,
+    // and a re-entry shows the spinner until the operation really finishes.
     func getLicence() async {
-        guard let summary = selected, !acquiringLicence else { return }
+        guard let summary = selected, directWorking == nil, !acquiringLicence else { return }
         acquiringLicence = true
+        directWorking = summary.id
         licenceError = nil
-        defer { acquiringLicence = false }
+        defer {
+            acquiringLicence = false
+            directWorking = nil
+        }
         do {
             let request = AppQuery(appId: summary.id, bundleId: summary.bundleId, platform: platform)
             _ = try await core.call("getLicence", request, as: Empty.self)
@@ -675,6 +739,10 @@ final class AppModel: ObservableObject {
         productInfoToken = UUID()
         versionsFromCommunity = false
         moreByDeveloper = []
+        // The developer page is pushed on top of the product page; leaving
+        // the product page closes it with everything else.
+        developer = nil
+        loadingDeveloper = false
     }
 
     func clearSearch() {

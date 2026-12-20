@@ -522,25 +522,28 @@ struct StoreTrailingItems: View {
 // One cell of the product page's info strip: a small grey label on top, the
 // big value under it, and an optional line below that (stars, a category or
 // a developer name), exactly like the store's RATINGS | AGE RATING | CHART |
-// DEVELOPER strip.
+// DEVELOPER strip. A cell with an action is a button, the way the store's
+// DEVELOPER cell opens the developer's page.
 struct ProductInfoEntry {
     var label: String
     var value: String
     var subvalue: String = ""
     var symbol: String?
     var showsStars: Bool
+    var action: (() -> Void)?
 
-    init(label: String, value: String, subvalue: String = "", symbol: String? = nil, showsStars: Bool = false) {
+    init(label: String, value: String, subvalue: String = "", symbol: String? = nil, showsStars: Bool = false, action: (() -> Void)? = nil) {
         self.label = label
         self.value = value
         self.subvalue = subvalue
         self.symbol = symbol
         self.showsStars = showsStars
+        self.action = action
     }
 }
 
 // The product page's info strip, laid out like the store's: cells of equal
-// width with hairlines between them.
+// width with hairlines between them. Cells with an action are tappable.
 struct ProductInfoStrip: View {
     var entries: [ProductInfoEntry]
     var redacted: Bool
@@ -554,36 +557,56 @@ struct ProductInfoStrip: View {
                         .frame(width: 0.5)
                         .frame(maxHeight: 64)
                 }
-                VStack(alignment: .center, spacing: 3) {
-                    Text(entries[index].label)
+                entryCell(entries[index])
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func entryCell(_ entry: ProductInfoEntry) -> some View {
+        let cell = HStack {
+            VStack(alignment: .center, spacing: 3) {
+                Text(entry.label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let symbol = entry.symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 26))
+                        .foregroundStyle(.primary)
+                } else {
+                    Text(entry.value)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                if entry.showsStars {
+                    StarsRow(rating: Double(entry.value) ?? 0, compact: true)
+                } else if !entry.subvalue.isEmpty {
+                    Text(entry.subvalue)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if let symbol = entries[index].symbol {
-                        Image(systemName: symbol)
-                            .font(.system(size: 26))
-                            .foregroundStyle(.primary)
-                    } else {
-                        Text(entries[index].value)
-                            .font(.title3.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                    if entries[index].showsStars {
-                        StarsRow(rating: Double(entries[index].value) ?? 0, compact: true)
-                    } else if !entries[index].subvalue.isEmpty {
-                        Text(entries[index].subvalue)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 6)
-                .redacted(reason: redacted ? .placeholder : [])
             }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .redacted(reason: redacted ? .placeholder : [])
+        }
+
+        if let action = entry.action, !redacted {
+            Button {
+                Haptics.light()
+                action()
+            } label: {
+                cell
+            }
+            .buttonStyle(.plain)
+        } else {
+            cell
         }
     }
 }

@@ -125,6 +125,16 @@ final class TestFlightStore: ObservableObject {
         joinError = nil
     }
 
+    func clearJoinOutcome() {
+        joinError = nil
+        joinedMessage = nil
+        lastPreview = nil
+    }
+
+    func clearDownloadError() {
+        downloadError = nil
+    }
+
     func remove(_ app: TFBetaApp) {
         cancelDownload(app)
         downloaded[app.appId] = nil

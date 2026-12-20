@@ -167,14 +167,39 @@ private func decode<Result: Decodable>(_ data: Data, as type: Result.Type) throw
 
 enum KeychainKey {
     private static let service = "PancakeRestore.CoreKey"
+    private static let fallbackFile = "core-key.bin"
 
+    // The key that encrypts the core's sign-in data on disk must stay the
+    // same across launches, or every launch produces a fresh key that can no
+    // longer decrypt what the last one wrote — which looks like PancakeRestore
+    // forgetting the sign-in on every reopen. The iOS Keychain is the primary
+    // home, but it can be unavailable on some sideloaded installs (missing
+    // entitlements, re-signed builds), so the key is mirrored into a file in
+    // Application Support and either home is trusted on its own.
     static func hex() throws -> String {
-        if let existing = read() { return existing }
+        let keychainValue = read()
+
+        if let keychainValue {
+            writeFallbackFile(keychainValue)
+            return keychainValue
+        }
+
+        if let fileValue = readFallbackFile() {
+            saveToKeychain(fileValue)
+            return fileValue
+        }
+
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
             throw CoreError(kind: "internal", message: "Could not create a random key.")
         }
         let value = bytes.map { String(format: "%02x", $0) }.joined()
+        saveToKeychain(value)
+        writeFallbackFile(value)
+        return value
+    }
+
+    private static func saveToKeychain(_ value: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -182,10 +207,9 @@ enum KeychainKey {
             kSecValueData as String: Data(value.utf8),
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess || status == errSecDuplicateItem else {
-            throw CoreError(kind: "internal", message: "Could not save the credential key (\(status)).")
+        if status != errSecSuccess && status != errSecDuplicateItem {
+            ConsoleLog.shared.add(.warn, "Could not save the credential key to the Keychain (\(status)); keeping it in the app container instead")
         }
-        return read() ?? value
     }
 
     private static func read() -> String? {
@@ -199,5 +223,33 @@ enum KeychainKey {
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func fallbackURL() -> URL {
+        URL.applicationSupportDirectory.appending(path: fallbackFile, directoryHint: .notDirectory)
+    }
+
+    private static func readFallbackFile() -> String? {
+        guard let data = try? Data(contentsOf: fallbackURL()) else { return nil }
+        let value = String(decoding: data, as: UTF8.self)
+        // A 64-character lowercase-hex string only: anything else (including
+        // a truncated file) is ignored rather than trusted.
+        let isHex = { (character: Character) in
+            (character >= "0" && character <= "9") || (character >= "a" && character <= "f")
+        }
+        guard value.count == 64, value.allSatisfy(isHex) else { return nil }
+        return value
+    }
+
+    private static func writeFallbackFile(_ value: String) {
+        let url = fallbackURL()
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try value.data(using: .utf8)?.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
+        } catch {
+            ConsoleLog.shared.add(.warn, "Could not mirror the credential key to the app container: \(error.localizedDescription)")
+        }
     }
 }

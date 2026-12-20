@@ -549,6 +549,12 @@ struct AppDetailView: View {
         .readableWidth(background: Color(.systemBackground))
         .refreshable { await model.refreshCurrentApp() }
         .navigationTitle(summary.title)
+        .navigationDestination(isPresented: Binding(
+            get: { model.developer != nil },
+            set: { if !$0 { model.closeDeveloper() } }
+        )) {
+            DeveloperPageView()
+        }
         .alert("Install failed", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -611,6 +617,11 @@ struct AppDetailView: View {
     private func headerButton(_ summary: AppSummary) -> some View {
         if model.downloading != nil {
             HeaderDownloadRing { model.cancelDownload() }
+        } else if model.directWorking == summary.id {
+            // GET (licence or newest-version lookup) is still running for
+            // this app, wherever it was started: the store keeps the spinner
+            // visible across page exits, and so does this page.
+            StorePillProgress()
         } else if isInstalledNow(summary.bundleId) {
             // The store shows OPEN the moment an app is on the device — even
             // when a fresh IPA was just downloaded, which the Ready section
@@ -657,7 +668,8 @@ struct AppDetailView: View {
             if !info.developer.isEmpty {
                 entries.append(ProductInfoEntry(
                     label: "DEVELOPER", value: "",
-                    subvalue: info.developer, symbol: "person.crop.circle.fill"))
+                    subvalue: info.developer, symbol: "person.crop.circle.fill",
+                    action: { Task { await model.openDeveloper(name: info.developer) } }))
             }
             if entries.isEmpty {
                 entries.append(ProductInfoEntry(label: "AGE RATING", value: info.ageRating.isEmpty ? "4+" : info.ageRating))
@@ -1122,6 +1134,106 @@ struct VersionHistoryView: View {
                     Label("Copy Version Number", systemImage: "doc.on.doc")
                 }
             }
+        }
+    }
+}
+
+// The developer page the product page's DEVELOPER cell opens, laid out like
+// the store's artist page: a large title with the developer's name and the
+// list of their apps, each row tappable into its product page with the same
+// action pills the rest of the store uses.
+@MainActor
+struct DeveloperPageView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Group {
+            if let page = model.developer {
+                content(page)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func content(_ page: DeveloperPage) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(page.name)
+                    .font(.title2.weight(.bold))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 4)
+
+                if model.loadingDeveloper && page.apps.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Loading \(page.name)'s apps…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 28)
+                } else if page.apps.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle.badge.questionmark")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.secondary)
+                        Text("No apps found for this developer in the \(StoreRegion.name(for: model.region)) store")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 36)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(page.apps.enumerated()), id: \.element.id) { index, app in
+                            developerRow(app)
+                            if index < page.apps.count - 1 {
+                                AppStoreDivider(inset: 16 + 52 + 12)
+                            }
+                        }
+                    }
+                    .padding(.top, 10)
+                }
+
+                MadeByFooter()
+                    .padding(.vertical, 18)
+            }
+        }
+        .background(Color(.systemBackground))
+        .readableWidth(background: Color(.systemBackground))
+        .navigationTitle(page.name)
+    }
+
+    private func developerRow(_ app: AppSummary) -> some View {
+        HStack(spacing: 12) {
+            AppIcon(url: app.artworkURL, size: 52)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let category = app.category, !category.isEmpty {
+                    Text(category)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            StoreActionPill(app: app)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.light(); model.choose(app) }
+        .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
+            model.toggleFavourite(app)
         }
     }
 }
