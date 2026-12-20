@@ -125,7 +125,8 @@ public struct TFBuild: Codable, Sendable, Identifiable, Equatable {
     // Days until the build stops installing; nil when Apple sent no date.
     public var daysUntilExpiry: Int? {
         guard let expirationDate else { return nil }
-        return max(0, Calendar.current.dateComponents([.day], from: Date(), to: expirationDate).day)
+        let days = Calendar.current.dateComponents([.day], from: Date(), to: expirationDate).day ?? 0
+        return max(0, days)
     }
 }
 
