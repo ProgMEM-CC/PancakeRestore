@@ -143,12 +143,16 @@ final class TestFlightStore: ObservableObject {
         let region = UserDefaults.standard.string(forKey: "storeRegion") ?? "us"
         artworkTasks[key] = Task { [weak self] in
             let summary = await AppDirectory.lookup(appID: app.appId, bundleID: "", region: region)
-            guard let self, !Task.isCancelled else { return }
-            if let url = summary?.artworkURL {
-                artwork[key] = url
-            }
-            artworkTasks[key] = nil
+            self?.artworkResolved(key: key, url: summary?.artworkURL)
         }
+    }
+
+    private func artworkResolved(key: String, url: URL?) {
+        guard !Task.isCancelled else { return }
+        if let url {
+            artwork[key] = url
+        }
+        artworkTasks[key] = nil
     }
 
     func artworkURL(for app: TFBetaApp) -> URL? {
@@ -187,33 +191,44 @@ final class TestFlightStore: ObservableObject {
                 poller.stop()
             }
 
+            guard let self else { return }
+
             do {
-                let package = try await self?.core.call(
+                let package = try await self.core.call(
                     "testflightDownload", request, as: TFDownloadedPackage.self, operation: operation)
-                guard let self, let package else { return }
-
-                downloaded[app.appId] = package
-                progress[app.appId] = nil
-                Haptics.success()
-                ConsoleLog.shared.add("TestFlight: downloaded \(package.name) \(package.displayVersion)")
-                NotificationCenter.default.post(name: .pancakeDownloadsChanged, object: nil)
+                self.finishDownload(app, package: package)
             } catch is CancellationError {
-                progress[app.appId] = nil
+                self.finishDownloadCleanup(app)
             } catch let error as CoreError {
-                progress[app.appId] = nil
-                downloadError = (app.appId, Self.presentable(error))
-                Haptics.warning()
+                self.failDownload(app, Self.presentable(error))
             } catch {
-                progress[app.appId] = nil
-                downloadError = (app.appId, error.localizedDescription)
-                Haptics.warning()
+                self.failDownload(app, error.localizedDescription)
             }
-
-            downloadOperations[app.appId] = nil
-            downloadPollers[app.appId] = nil
         }
 
         downloadPollers[app.appId] = poller
+    }
+
+    private func finishDownload(_ app: TFBetaApp, package: TFDownloadedPackage) {
+        downloaded[app.appId] = package
+        progress[app.appId] = nil
+        Haptics.success()
+        ConsoleLog.shared.add("TestFlight: downloaded \(package.name) \(package.displayVersion)")
+        NotificationCenter.default.post(name: .pancakeDownloadsChanged, object: nil)
+        finishDownloadCleanup(app)
+    }
+
+    private func finishDownloadCleanup(_ app: TFBetaApp) {
+        progress[app.appId] = nil
+        downloadOperations[app.appId] = nil
+        downloadPollers[app.appId] = nil
+    }
+
+    private func failDownload(_ app: TFBetaApp, _ message: String) {
+        progress[app.appId] = nil
+        downloadError = (app.appId, message)
+        Haptics.warning()
+        finishDownloadCleanup(app)
     }
 
     func cancelDownload(_ app: TFBetaApp) {

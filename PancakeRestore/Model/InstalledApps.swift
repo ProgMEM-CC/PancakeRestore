@@ -176,7 +176,8 @@ enum InstalledApps {
         workspaceLock.unlock()
 
         var bundleIDs = Set<String>()
-        if let workspace = NSClassFromString("LSApplicationWorkspace")?.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue(),
+        if let workspaceClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
+           let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject,
            let proxies = workspace.perform(NSSelectorFromString("installedApps"))?.takeUnretainedValue() as? [NSObject] {
             for proxy in proxies {
                 if let identifier = proxy.perform(NSSelectorFromString("applicationIdentifier"))?.takeUnretainedValue() as? String,
