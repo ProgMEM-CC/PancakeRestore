@@ -117,6 +117,11 @@ public struct TFBuild: Codable, Sendable, Identifiable, Equatable {
         return expirationDate > Date()
     }
 
+    // "2.4 (317)" — the version and build together, like TestFlight shows.
+    public var displayVersion: String {
+        buildNumber.isEmpty ? versionString : "\(versionString) (\(buildNumber))"
+    }
+
     // Days until the build stops installing; nil when Apple sent no date.
     public var daysUntilExpiry: Int? {
         guard let expirationDate else { return nil }

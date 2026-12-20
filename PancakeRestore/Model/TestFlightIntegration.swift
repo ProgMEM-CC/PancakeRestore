@@ -84,7 +84,9 @@ struct PancakeDeviceIdentity: DeviceIdentityProviding {
 // Bridges the app's local OTA install server (itms-services hand-off).
 struct PancakeOTAInstaller: OTAInstallHandling {
     func install(ipa: URL, bundleID: String, version: String, title: String) async throws {
-        try InstallServer.shared.install(ipa: ipa, bundleID: bundleID, version: version, title: title)
+        // InstallServer is MainActor-isolated; the await hops to the main
+        // actor for the hand-off.
+        try await InstallServer.shared.install(ipa: ipa, bundleID: bundleID, version: version, title: title)
     }
 }
 
@@ -96,7 +98,7 @@ extension TestFlightClient {
             device: PancakeDeviceIdentity(),
             installer: PancakeOTAInstaller(),
             logger: BlockTestFlightLogger(
-                onLog: { ConsoleLog.shared.add($0) },
-                onError: { ConsoleLog.shared.add(.error, $0) }))
+                onLog: { message in Task { @MainActor in ConsoleLog.shared.add(message) } },
+                onError: { message in Task { @MainActor in ConsoleLog.shared.add(.error, message) } }))
     }
 }

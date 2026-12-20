@@ -48,9 +48,9 @@ public enum TestFlightEndpoint: Sendable {
     // build; Apple answers 404 for anything that isn't a real code.
     public static func inviteRedemption(code: String) -> URLRequest {
         let encoded = code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? code
-        var request = URLRequest(url: URL(string: "\(publicBase)/v3/invites/\(encoded)")!)
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.publicBase)/v3/invites/\(encoded)")!)
         request.httpMethod = "GET"
-        request.timeoutInterval = requestTimeout
+        request.timeoutInterval = TestFlightConfig.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         // The web join flow sets these; keeping them identical avoids
         // bot-filtering differences.
@@ -65,12 +65,12 @@ public enum TestFlightEndpoint: Sendable {
     // device slots. The real path and payload keys must come from a capture;
     // the shape below mirrors the convention Apple's tester records use.
     public static func registerDevice(_ device: TFDevice) -> URLRequest {
-        var request = URLRequest(url: URL(string: "\(authenticatedBase)/v3/devices")!)
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.authenticatedBase)/v3/devices")!)
         // TODO: Verify via proxy capture — path, verb and payload keys
         // ("udid", "model", "osVersion" …) plus whether the device goes in a
         // JSON body or form data.
         request.httpMethod = "POST"
-        request.timeoutInterval = requestTimeout
+        request.timeoutInterval = TestFlightConfig.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body = try? JSONEncoder().encode(device) {
@@ -81,20 +81,20 @@ public enum TestFlightEndpoint: Sendable {
 
     // Lists the registered devices, to show slot usage (Apple's cap: 30).
     public static func deviceSlots() -> URLRequest {
-        var request = URLRequest(url: URL(string: "\(authenticatedBase)/v3/devices")!)
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.authenticatedBase)/v3/devices")!)
         // TODO: Verify via proxy capture — list path and response keys.
         request.httpMethod = "GET"
-        request.timeoutInterval = requestTimeout
+        request.timeoutInterval = TestFlightConfig.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
     }
 
     // Lists the betas this Apple ID is enrolled in.
     public static func enrolledBetas() -> URLRequest {
-        var request = URLRequest(url: URL(string: "\(authenticatedBase)/v3/betas")!)
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.authenticatedBase)/v3/betas")!)
         // TODO: Verify via proxy capture — list path, paging, response keys.
         request.httpMethod = "GET"
-        request.timeoutInterval = requestTimeout
+        request.timeoutInterval = TestFlightConfig.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
     }
@@ -102,11 +102,11 @@ public enum TestFlightEndpoint: Sendable {
     // Asks for the install manifest of an active build: the CDN .ipa URL,
     // its size, and the device-bound provisioning profile metadata.
     public static func buildManifest(buildID: String) -> URLRequest {
-        var request = URLRequest(url: URL(string: "\(authenticatedBase)/v3/builds/\(buildID)/manifest")!)
+        var request = URLRequest(url: URL(string: "\(TestFlightConfig.authenticatedBase)/v3/builds/\(buildID)/manifest")!)
         // TODO: Verify via proxy capture — manifest path and response shape
         // (likely "url" / "size" / "profileName" keys).
         request.httpMethod = "GET"
-        request.timeoutInterval = requestTimeout
+        request.timeoutInterval = TestFlightConfig.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
     }
