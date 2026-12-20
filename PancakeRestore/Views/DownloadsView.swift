@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct DownloadsView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var ledger = InstallLedger.shared
     @State private var files: [URL] = []
     @State private var packages: [URL: DownloadedPackage] = [:]
     @State private var installError: String?
@@ -129,7 +130,9 @@ struct DownloadsView: View {
     }
 
     // A downloaded IPA as a card: icon, name and details, with an INSTALL
-    // pill and a share button like the App Store uses.
+    // pill and a share button like the App Store uses. Once the app is on
+    // the device the pill turns into OPEN, with Reinstall in the long-press
+    // menu for putting the same IPA back over it.
     private func row(_ file: URL) -> some View {
         let package = packages[file]
         return HStack(spacing: 12) {
@@ -152,7 +155,13 @@ struct DownloadsView: View {
             }
             Spacer(minLength: 8)
             VStack(spacing: 6) {
-                StorePillButton(title: "Install") { install(file) }
+                if let package, ledger.contains(package.bundleId) {
+                    StorePillButton(title: "Open", filled: false) {
+                        InstalledApps.openApp(package.bundleId)
+                    }
+                } else {
+                    StorePillButton(title: "Install") { install(file) }
+                }
                 ShareLink(item: file) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 13, weight: .semibold))
@@ -161,6 +170,20 @@ struct DownloadsView: View {
             }
         }
         .padding(.vertical, 4)
+        .contextMenu {
+            Button {
+                install(file)
+            } label: {
+                Label("Reinstall", systemImage: "arrow.clockwise.app")
+            }
+            Button(role: .destructive) {
+                try? FileManager.default.removeItem(at: file)
+                if let package { ledger.forget(package.bundleId) }
+                reload()
+            } label: {
+                Label("Delete IPA", systemImage: "trash")
+            }
+        }
     }
 
     private func title(of file: URL, _ package: DownloadedPackage?) -> String {

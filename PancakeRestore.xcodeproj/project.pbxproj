@@ -1,353 +1,354 @@
 // !$*UTF8*$!
 {
-	archiveVersion = 1;
-	classes = {
-	};
-	objectVersion = 77;
-	objects = {
+        archiveVersion = 1;
+        classes = {
+        };
+        objectVersion = 77;
+        objects = {
 
 /* Begin PBXFileReference section */
-		1F1028E8B45B3244763121C1 /* PancakeRestore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PancakeRestore.app; sourceTree = BUILT_PRODUCTS_DIR; };
+                1F1028E8B45B3244763121C1 /* PancakeRestore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PancakeRestore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		6C9092ABD83AA815051C0A85 /* Exceptions for "PancakeRestore" folder in "PancakeRestore" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 715268DB2D0B5D533EF7F8C8 /* PancakeRestore */;
-		};
+                6C9092ABD83AA815051C0A85 /* Exceptions for "PancakeRestore" folder in "PancakeRestore" target */ = {
+                        isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+                        membershipExceptions = (
+                                Info.plist,
+                                TestFlightKit/README.md,
+                        );
+                        target = 715268DB2D0B5D533EF7F8C8 /* PancakeRestore */;
+                };
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		2621846EF335E4C30BD8A72A /* PancakeRestore */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				6C9092ABD83AA815051C0A85 /* Exceptions for "PancakeRestore" folder in "PancakeRestore" target */,
-			);
-			path = PancakeRestore;
-			sourceTree = "<group>";
-		};
+                2621846EF335E4C30BD8A72A /* PancakeRestore */ = {
+                        isa = PBXFileSystemSynchronizedRootGroup;
+                        exceptions = (
+                                6C9092ABD83AA815051C0A85 /* Exceptions for "PancakeRestore" folder in "PancakeRestore" target */,
+                        );
+                        path = PancakeRestore;
+                        sourceTree = "<group>";
+                };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		422F1608EDC219C169626AA8 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+                422F1608EDC219C169626AA8 /* Frameworks */ = {
+                        isa = PBXFrameworksBuildPhase;
+                        buildActionMask = 2147483647;
+                        files = (
+                        );
+                        runOnlyForDeploymentPostprocessing = 0;
+                };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		4808571593B9743144C9B842 = {
-			isa = PBXGroup;
-			children = (
-				2621846EF335E4C30BD8A72A /* PancakeRestore */,
-				49AAD09D029DE6BBCD15635E /* Products */,
-			);
-			sourceTree = "<group>";
-		};
-		49AAD09D029DE6BBCD15635E /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				1F1028E8B45B3244763121C1 /* PancakeRestore.app */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
+                4808571593B9743144C9B842 = {
+                        isa = PBXGroup;
+                        children = (
+                                2621846EF335E4C30BD8A72A /* PancakeRestore */,
+                                49AAD09D029DE6BBCD15635E /* Products */,
+                        );
+                        sourceTree = "<group>";
+                };
+                49AAD09D029DE6BBCD15635E /* Products */ = {
+                        isa = PBXGroup;
+                        children = (
+                                1F1028E8B45B3244763121C1 /* PancakeRestore.app */,
+                        );
+                        name = Products;
+                        sourceTree = "<group>";
+                };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		715268DB2D0B5D533EF7F8C8 /* PancakeRestore */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 2131B8D814E0376C6A9EFE00 /* Build configuration list for PBXNativeTarget "PancakeRestore" */;
-			buildPhases = (
-				B0D87AEE562BF82A5D34754D /* Build Core */,
-				73CBF9A132B2E382B0F6562F /* Sources */,
-				422F1608EDC219C169626AA8 /* Frameworks */,
-				EDDE2D89FA60AABB37BA6FB1 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				2621846EF335E4C30BD8A72A /* PancakeRestore */,
-			);
-			name = PancakeRestore;
-			packageProductDependencies = (
-			);
-			productName = PancakeRestore;
-			productReference = 1F1028E8B45B3244763121C1 /* PancakeRestore.app */;
-			productType = "com.apple.product-type.application";
-		};
+                715268DB2D0B5D533EF7F8C8 /* PancakeRestore */ = {
+                        isa = PBXNativeTarget;
+                        buildConfigurationList = 2131B8D814E0376C6A9EFE00 /* Build configuration list for PBXNativeTarget "PancakeRestore" */;
+                        buildPhases = (
+                                B0D87AEE562BF82A5D34754D /* Build Core */,
+                                73CBF9A132B2E382B0F6562F /* Sources */,
+                                422F1608EDC219C169626AA8 /* Frameworks */,
+                                EDDE2D89FA60AABB37BA6FB1 /* Resources */,
+                        );
+                        buildRules = (
+                        );
+                        dependencies = (
+                        );
+                        fileSystemSynchronizedGroups = (
+                                2621846EF335E4C30BD8A72A /* PancakeRestore */,
+                        );
+                        name = PancakeRestore;
+                        packageProductDependencies = (
+                        );
+                        productName = PancakeRestore;
+                        productReference = 1F1028E8B45B3244763121C1 /* PancakeRestore.app */;
+                        productType = "com.apple.product-type.application";
+                };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		13B85F287F2088752457D93D /* Project object */ = {
-			isa = PBXProject;
-			attributes = {
-				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2600;
-				LastUpgradeCheck = 2600;
-				TargetAttributes = {
-					715268DB2D0B5D533EF7F8C8 = {
-						CreatedOnToolsVersion = 26.0;
-					};
-				};
-			};
-			buildConfigurationList = FE375314664C242A71406EE3 /* Build configuration list for PBXProject "PancakeRestore" */;
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (
-				en,
-				Base,
-			);
-			mainGroup = 4808571593B9743144C9B842;
-			minimizedProjectReferenceProxies = 1;
-			preferredProjectObjectVersion = 77;
-			productRefGroup = 49AAD09D029DE6BBCD15635E /* Products */;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (
-				715268DB2D0B5D533EF7F8C8 /* PancakeRestore */,
-			);
-		};
+                13B85F287F2088752457D93D /* Project object */ = {
+                        isa = PBXProject;
+                        attributes = {
+                                BuildIndependentTargetsInParallel = 1;
+                                LastSwiftUpdateCheck = 2600;
+                                LastUpgradeCheck = 2600;
+                                TargetAttributes = {
+                                        715268DB2D0B5D533EF7F8C8 = {
+                                                CreatedOnToolsVersion = 26.0;
+                                        };
+                                };
+                        };
+                        buildConfigurationList = FE375314664C242A71406EE3 /* Build configuration list for PBXProject "PancakeRestore" */;
+                        developmentRegion = en;
+                        hasScannedForEncodings = 0;
+                        knownRegions = (
+                                en,
+                                Base,
+                        );
+                        mainGroup = 4808571593B9743144C9B842;
+                        minimizedProjectReferenceProxies = 1;
+                        preferredProjectObjectVersion = 77;
+                        productRefGroup = 49AAD09D029DE6BBCD15635E /* Products */;
+                        projectDirPath = "";
+                        projectRoot = "";
+                        targets = (
+                                715268DB2D0B5D533EF7F8C8 /* PancakeRestore */,
+                        );
+                };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		EDDE2D89FA60AABB37BA6FB1 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+                EDDE2D89FA60AABB37BA6FB1 /* Resources */ = {
+                        isa = PBXResourcesBuildPhase;
+                        buildActionMask = 2147483647;
+                        files = (
+                        );
+                        runOnlyForDeploymentPostprocessing = 0;
+                };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		B0D87AEE562BF82A5D34754D /* Build Core */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Build Core";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)/libipacore.a",
-				"$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)/libunicorn.a",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "\"${PROJECT_DIR}/Scripts/build-core.sh\" \"${PLATFORM_NAME}\"\n";
-			showEnvVarsInLog = 0;
-		};
+                B0D87AEE562BF82A5D34754D /* Build Core */ = {
+                        isa = PBXShellScriptBuildPhase;
+                        alwaysOutOfDate = 1;
+                        buildActionMask = 2147483647;
+                        files = (
+                        );
+                        inputFileListPaths = (
+                        );
+                        inputPaths = (
+                        );
+                        name = "Build Core";
+                        outputFileListPaths = (
+                        );
+                        outputPaths = (
+                                "$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)/libipacore.a",
+                                "$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)/libunicorn.a",
+                        );
+                        runOnlyForDeploymentPostprocessing = 0;
+                        shellPath = /bin/bash;
+                        shellScript = "\"${PROJECT_DIR}/Scripts/build-core.sh\" \"${PLATFORM_NAME}\"\n";
+                        showEnvVarsInLog = 0;
+                };
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		73CBF9A132B2E382B0F6562F /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+                73CBF9A132B2E382B0F6562F /* Sources */ = {
+                        isa = PBXSourcesBuildPhase;
+                        buildActionMask = 2147483647;
+                        files = (
+                        );
+                        runOnlyForDeploymentPostprocessing = 0;
+                };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		153152BF41E14235D74B8E3D /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = PancakeRestore/PancakeRestore.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				EXCLUDED_ARCHS = x86_64;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = PancakeRestore/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = PancakeRestore;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)",
-				);
-				MARKETING_VERSION = 0.7;
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-lipacore",
-					"-lunicorn",
-					"-lresolv",
-					"-framework",
-					Security,
-					"-framework",
-					CoreFoundation,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.alishat.PancakeRestore;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "PancakeRestore/PancakeRestore-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		312E98FBE9F63E5D91513436 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = PancakeRestore/PancakeRestore.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				EXCLUDED_ARCHS = x86_64;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = PancakeRestore/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = PancakeRestore;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)",
-				);
-				MARKETING_VERSION = 0.7;
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-lipacore",
-					"-lunicorn",
-					"-lresolv",
-					"-framework",
-					Security,
-					"-framework",
-					CoreFoundation,
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.alishat.PancakeRestore;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "PancakeRestore/PancakeRestore-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		70DB04E23BE99A63314BB112 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
-					"$(inherited)",
-				);
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-			};
-			name = Debug;
-		};
-		99311C230CA75F8A6E46E739 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_NO_COMMON_BLOCKS = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
+                153152BF41E14235D74B8E3D /* Debug */ = {
+                        isa = XCBuildConfiguration;
+                        buildSettings = {
+                                ARCHS = arm64;
+                                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                                ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+                                CODE_SIGN_ENTITLEMENTS = PancakeRestore/PancakeRestore.entitlements;
+                                CODE_SIGN_STYLE = Automatic;
+                                CURRENT_PROJECT_VERSION = 8;
+                                DEAD_CODE_STRIPPING = YES;
+                                DEVELOPMENT_TEAM = "";
+                                ENABLE_PREVIEWS = YES;
+                                ENABLE_USER_SCRIPT_SANDBOXING = NO;
+                                EXCLUDED_ARCHS = x86_64;
+                                GENERATE_INFOPLIST_FILE = YES;
+                                INFOPLIST_FILE = PancakeRestore/Info.plist;
+                                INFOPLIST_KEY_CFBundleDisplayName = PancakeRestore;
+                                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                                IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+                                LD_RUNPATH_SEARCH_PATHS = (
+                                        "$(inherited)",
+                                        "@executable_path/Frameworks",
+                                );
+                                LIBRARY_SEARCH_PATHS = (
+                                        "$(inherited)",
+                                        "$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)",
+                                );
+                                MARKETING_VERSION = 0.8;
+                                OTHER_LDFLAGS = (
+                                        "$(inherited)",
+                                        "-lipacore",
+                                        "-lunicorn",
+                                        "-lresolv",
+                                        "-framework",
+                                        Security,
+                                        "-framework",
+                                        CoreFoundation,
+                                );
+                                PRODUCT_BUNDLE_IDENTIFIER = com.alishat.PancakeRestore;
+                                PRODUCT_NAME = "$(TARGET_NAME)";
+                                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                                SUPPORTS_MACCATALYST = NO;
+                                SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+                                SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+                                SWIFT_EMIT_LOC_STRINGS = YES;
+                                SWIFT_OBJC_BRIDGING_HEADER = "PancakeRestore/PancakeRestore-Bridging-Header.h";
+                                SWIFT_VERSION = 5.0;
+                                TARGETED_DEVICE_FAMILY = "1,2";
+                        };
+                        name = Debug;
+                };
+                312E98FBE9F63E5D91513436 /* Release */ = {
+                        isa = XCBuildConfiguration;
+                        buildSettings = {
+                                ARCHS = arm64;
+                                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                                ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+                                CODE_SIGN_ENTITLEMENTS = PancakeRestore/PancakeRestore.entitlements;
+                                CODE_SIGN_STYLE = Automatic;
+                                CURRENT_PROJECT_VERSION = 8;
+                                DEAD_CODE_STRIPPING = YES;
+                                DEVELOPMENT_TEAM = "";
+                                ENABLE_PREVIEWS = YES;
+                                ENABLE_USER_SCRIPT_SANDBOXING = NO;
+                                EXCLUDED_ARCHS = x86_64;
+                                GENERATE_INFOPLIST_FILE = YES;
+                                INFOPLIST_FILE = PancakeRestore/Info.plist;
+                                INFOPLIST_KEY_CFBundleDisplayName = PancakeRestore;
+                                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                                IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+                                LD_RUNPATH_SEARCH_PATHS = (
+                                        "$(inherited)",
+                                        "@executable_path/Frameworks",
+                                );
+                                LIBRARY_SEARCH_PATHS = (
+                                        "$(inherited)",
+                                        "$(PROJECT_DIR)/.build/core/$(PLATFORM_NAME)",
+                                );
+                                MARKETING_VERSION = 0.8;
+                                OTHER_LDFLAGS = (
+                                        "$(inherited)",
+                                        "-lipacore",
+                                        "-lunicorn",
+                                        "-lresolv",
+                                        "-framework",
+                                        Security,
+                                        "-framework",
+                                        CoreFoundation,
+                                );
+                                PRODUCT_BUNDLE_IDENTIFIER = com.alishat.PancakeRestore;
+                                PRODUCT_NAME = "$(TARGET_NAME)";
+                                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                                SUPPORTS_MACCATALYST = NO;
+                                SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+                                SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+                                SWIFT_EMIT_LOC_STRINGS = YES;
+                                SWIFT_OBJC_BRIDGING_HEADER = "PancakeRestore/PancakeRestore-Bridging-Header.h";
+                                SWIFT_VERSION = 5.0;
+                                TARGETED_DEVICE_FAMILY = "1,2";
+                        };
+                        name = Release;
+                };
+                70DB04E23BE99A63314BB112 /* Debug */ = {
+                        isa = XCBuildConfiguration;
+                        buildSettings = {
+                                ALWAYS_SEARCH_USER_PATHS = NO;
+                                CLANG_ANALYZER_NONNULL = YES;
+                                CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+                                CLANG_ENABLE_MODULES = YES;
+                                CLANG_ENABLE_OBJC_ARC = YES;
+                                CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+                                COPY_PHASE_STRIP = NO;
+                                DEBUG_INFORMATION_FORMAT = dwarf;
+                                ENABLE_STRICT_OBJC_MSGSEND = YES;
+                                ENABLE_TESTABILITY = YES;
+                                ENABLE_USER_SCRIPT_SANDBOXING = NO;
+                                GCC_C_LANGUAGE_STANDARD = gnu17;
+                                GCC_NO_COMMON_BLOCKS = YES;
+                                GCC_OPTIMIZATION_LEVEL = 0;
+                                GCC_PREPROCESSOR_DEFINITIONS = (
+                                        "DEBUG=1",
+                                        "$(inherited)",
+                                );
+                                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                                LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+                                MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+                                MTL_FAST_MATH = YES;
+                                ONLY_ACTIVE_ARCH = YES;
+                                SDKROOT = iphoneos;
+                                SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+                                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                        };
+                        name = Debug;
+                };
+                99311C230CA75F8A6E46E739 /* Release */ = {
+                        isa = XCBuildConfiguration;
+                        buildSettings = {
+                                ALWAYS_SEARCH_USER_PATHS = NO;
+                                CLANG_ANALYZER_NONNULL = YES;
+                                CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+                                CLANG_ENABLE_MODULES = YES;
+                                CLANG_ENABLE_OBJC_ARC = YES;
+                                CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+                                COPY_PHASE_STRIP = NO;
+                                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+                                ENABLE_NS_ASSERTIONS = NO;
+                                ENABLE_STRICT_OBJC_MSGSEND = YES;
+                                ENABLE_USER_SCRIPT_SANDBOXING = NO;
+                                GCC_C_LANGUAGE_STANDARD = gnu17;
+                                GCC_NO_COMMON_BLOCKS = YES;
+                                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                                LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+                                MTL_ENABLE_DEBUG_INFO = NO;
+                                MTL_FAST_MATH = YES;
+                                SDKROOT = iphoneos;
+                                SWIFT_COMPILATION_MODE = wholemodule;
+                                VALIDATE_PRODUCT = YES;
+                        };
+                        name = Release;
+                };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		2131B8D814E0376C6A9EFE00 /* Build configuration list for PBXNativeTarget "PancakeRestore" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				153152BF41E14235D74B8E3D /* Debug */,
-				312E98FBE9F63E5D91513436 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		FE375314664C242A71406EE3 /* Build configuration list for PBXProject "PancakeRestore" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				70DB04E23BE99A63314BB112 /* Debug */,
-				99311C230CA75F8A6E46E739 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
+                2131B8D814E0376C6A9EFE00 /* Build configuration list for PBXNativeTarget "PancakeRestore" */ = {
+                        isa = XCConfigurationList;
+                        buildConfigurations = (
+                                153152BF41E14235D74B8E3D /* Debug */,
+                                312E98FBE9F63E5D91513436 /* Release */,
+                        );
+                        defaultConfigurationIsVisible = 0;
+                        defaultConfigurationName = Release;
+                };
+                FE375314664C242A71406EE3 /* Build configuration list for PBXProject "PancakeRestore" */ = {
+                        isa = XCConfigurationList;
+                        buildConfigurations = (
+                                70DB04E23BE99A63314BB112 /* Debug */,
+                                99311C230CA75F8A6E46E739 /* Release */,
+                        );
+                        defaultConfigurationIsVisible = 0;
+                        defaultConfigurationName = Release;
+                };
 /* End XCConfigurationList section */
-	};
-	rootObject = 13B85F287F2088752457D93D /* Project object */;
+        };
+        rootObject = 13B85F287F2088752457D93D /* Project object */;
 }

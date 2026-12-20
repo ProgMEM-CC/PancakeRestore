@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 enum AppTab: Hashable {
-    case today, games, apps, downgrade, downloads, console, settings
+    case today, games, apps, downgrade, testflight, downloads, console, settings
 }
 
 // The sheet that opens from the profile button in the store's top corner,

@@ -52,13 +52,13 @@ enum InstalledApps {
 
     // Remembers an app this tool installed, so OPEN keeps working even when
     // the platform's LaunchServices query can't see inside other sandboxes.
+    // The record lives in InstallLedger, whose published set flips every
+    // observing pill to OPEN the moment an install starts. MainActor because
+    // the ledger publishes to SwiftUI; every caller (InstallServer, the
+    // product page) already runs on the main actor.
+    @MainActor
     static func recordInstall(_ bundleID: String) {
-        guard !bundleID.isEmpty else { return }
-        var known = UserDefaults.standard.stringArray(forKey: recordKey) ?? []
-        if !known.contains(bundleID) {
-            known.append(bundleID)
-            UserDefaults.standard.set(known, forKey: recordKey)
-        }
+        InstallLedger.shared.record(bundleID)
     }
 
     static func isInstalled(_ bundleID: String) -> Bool {

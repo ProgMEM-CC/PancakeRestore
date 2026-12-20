@@ -393,11 +393,20 @@ struct StoreResultBlock: View {
 struct AppDetailView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var feeds = StoreFeedStore.shared
+    @ObservedObject private var ledger = InstallLedger.shared
     @State private var installError: String?
     @State private var descriptionExpanded = false
     @State private var whatsNewExpanded = false
     @State private var installed = false
     @State private var screenshotIndex: Int?
+
+    // Installed right now: the ledger publishes the moment an install starts
+    // (so OPEN appears without leaving the page), and the system-level probe
+    // from .task catches apps installed outside this tool. The probe result
+    // belongs to the page's own app, so it only answers for that bundle.
+    private func isInstalledNow(_ bundleID: String) -> Bool {
+        ledger.contains(bundleID) || (bundleID == model.selected?.bundleId && installed)
+    }
 
     private let paidMessage = "This app costs money. Get it once from the App Store with this Apple ID; PancakeRestore never buys paid apps."
 
@@ -600,13 +609,16 @@ struct AppDetailView: View {
     private func headerButton(_ summary: AppSummary) -> some View {
         if model.downloading != nil {
             HeaderDownloadRing { model.cancelDownload() }
+        } else if isInstalledNow(summary.bundleId) {
+            // The store shows OPEN the moment an app is on the device — even
+            // when a fresh IPA was just downloaded, which the Ready section
+            // below still offers for installing another version on top.
+            StorePillButton(title: "Open", filled: false) {
+                InstalledApps.openApp(summary.bundleId)
+            }
         } else if let package = model.lastDownload, package.bundleId == summary.bundleId {
             StorePillButton(title: "Install", systemImage: "arrow.down.app") {
                 install(package)
-            }
-        } else if installed {
-            StorePillButton(title: "Open", filled: false) {
-                InstalledApps.openApp(summary.bundleId)
             }
         } else if model.acquiringLicence {
             StorePillProgress()
@@ -905,7 +917,9 @@ struct AppDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(package.name) \(package.displayVersion)")
                         .font(.subheadline.weight(.medium))
-                    Text("Downloaded, licence written in")
+                    Text(isInstalledNow(package.bundleId)
+                        ? "Installed — tap Open, or install again to replace it"
+                        : "Downloaded, licence written in")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

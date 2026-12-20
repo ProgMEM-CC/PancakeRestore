@@ -53,45 +53,54 @@ struct StoryCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Color.blue)
-            Text(app.title)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            Text(subhead ?? (app.developer.isEmpty ? "App Store" : app.developer))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        // The whole card opens the product page, like tapping a Today story
+        // in the store. The Get/Open pill inside stays its own button, so
+        // tapping it acts without navigating.
+        Button {
+            model.choose(app)
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(eyebrow)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.blue)
+                Text(app.title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subhead ?? (app.developer.isEmpty ? "App Store" : app.developer))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
 
-            ZStack(alignment: .bottomLeading) {
-                artwork
-                LinearGradient(
-                    colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)],
-                    startPoint: .center, endPoint: .bottom)
-                HStack(spacing: 10) {
-                    AppIcon(url: app.artworkURL, size: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(app.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(captionLine)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.9))
-                            .lineLimit(1)
+                ZStack(alignment: .bottomLeading) {
+                    artwork
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)],
+                        startPoint: .center, endPoint: .bottom)
+                    HStack(spacing: 10) {
+                        AppIcon(url: app.artworkURL, size: 40)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(app.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(captionLine)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        StoreActionPill(app: app)
                     }
-                    Spacer(minLength: 8)
-                    StoreActionPill(app: app)
+                    .padding(14)
                 }
-                .padding(14)
+                .frame(height: 300)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(Rectangle())
             }
-            .frame(height: 300)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        .buttonStyle(.plain)
         .storeContextMenu(app, isFavourite: model.isFavourite(app)) {
             model.toggleFavourite(app)
         }

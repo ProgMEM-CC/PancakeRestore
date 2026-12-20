@@ -48,6 +48,10 @@ struct RootView: View {
                     DowngradeView()
                         .tabItem { Label("Search", systemImage: "magnifyingglass") }
                         .tag(AppTab.downgrade)
+
+                    TestFlightView()
+                        .tabItem { Label("TestFlight", systemImage: "paperplane.fill") }
+                        .tag(AppTab.testflight)
                 }
             }
         }

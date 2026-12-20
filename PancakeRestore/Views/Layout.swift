@@ -83,7 +83,10 @@ struct StorePillButton: View {
     private var greyStyle: Bool { scheme == .dark }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
             HStack(spacing: 4) {
                 if let systemImage {
                     Image(systemName: systemImage)
@@ -138,7 +141,10 @@ struct CircleDownloadButton: View {
     var body: some View {
         switch state {
         case .idle:
-            Button(action: action) {
+            Button {
+                Haptics.light()
+                action()
+            } label: {
                 Circle()
                     .stroke(Color.blue.opacity(0.35), lineWidth: 1.5)
                     .frame(width: 30, height: 30)
@@ -150,7 +156,10 @@ struct CircleDownloadButton: View {
             }
             .buttonStyle(.plain)
         case .done:
-            Button(action: action) {
+            Button {
+                Haptics.light()
+                action()
+            } label: {
                 Circle()
                     .fill(Color.blue)
                     .frame(width: 30, height: 30)
@@ -323,7 +332,10 @@ struct CloudDownloadButton: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(Color.blue)
@@ -345,7 +357,15 @@ struct CloudDownloadButton: View {
 struct StoreActionPill: View {
     var app: AppSummary
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var ledger = InstallLedger.shared
     @State private var installed = false
+
+    // Installed right now: either the tool recorded the install (the ledger
+    // publishes, so every pill flips to OPEN the moment an install starts),
+    // or the system-level probe from .task sees it.
+    private var installedNow: Bool {
+        ledger.contains(app.bundleId) || installed
+    }
 
     var body: some View {
         Group {
@@ -353,7 +373,7 @@ struct StoreActionPill: View {
                 ActiveDownloadRing { model.cancelDownload() }
             } else if model.directWorking == app.id {
                 StorePillProgress()
-            } else if installed {
+            } else if installedNow {
                 StorePillButton(title: "Open", filled: false) {
                     InstalledApps.openApp(app.bundleId)
                 }
